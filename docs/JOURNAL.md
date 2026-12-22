@@ -1,5 +1,9 @@
 # Journal (newest first)
 
+## 22 Dec 2026: feeding the dough
+Mother Dough: flour was never scarce. Now you choose how richly the dough eats (plain, rich, feast), growth against flour (engine: `feed`). Two new recipes. Base growth halved, recipes x1.4, goal x2: planner ~23 min (was 17), random ~54.
+The bowl keeps 30% by default (was 10%): never touching the line starved the dough, random play took 87 min with it.
+
 ## 22 Dec 2026: the Other Town
 The Walking Town had no new ideas after minute 13 of 24. New last chapter: a second walking town (a 7th place where everyone works well), rope bridges, 7 ideas with one either/or, two story lines. Final needs x3.
 Longest stretch with nothing new for the planner: 290 s before, see `npm run play` for now (~2 min).

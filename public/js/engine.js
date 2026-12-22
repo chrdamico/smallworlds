@@ -147,11 +147,18 @@ export function capOf(g, k) {
   if (typeof c === 'object') for (const [b, n] of Object.entries(c.per || {})) v += n * have(g, b);
   return v * (g.m.cap[k] ?? 1);
 }
+// ---- feed: how richly a growing thing is fed. More growth per second, much more food per piece ----
+const fed = (g, k) => (g.world.feed?.thing === k ? g.world.feed.ways[g.s.feed] || Object.values(g.world.feed.ways)[0] : null);
+export const feedOpen = (g) => !!g.world.feed && !!g.s.shown.feed;
+export const feedWays = (g) => Object.keys(g.world.feed.ways).filter((w) => meets(g, g.world.feed.ways[w].show));
+export function setFeed(g, w) { if (feedWays(g).includes(w)) { g.s.feed = w; g.r = rates(g); } }
+export const foodPer = (g, k, r) => g.world.things[k].grow.eats[r] * (fed(g, k)?.eats ?? 1) * (g.m.eat[r] ?? 1);
+export const feedNeed = (g, w) => { const F = g.world.feed, was = g.s.feed; g.s.feed = w; const n = growth(g, F.thing) * foodPer(g, F.thing, F.food); g.s.feed = was; return n; };
 export function growth(g, k) {
   const gr = g.world.things[k].grow;
   if (!gr) return 0;
   const a = Math.max(have(g, k), gr.min || 1), cap = capOf(g, k);
-  return gr.rate * (g.m.grow[k] ?? 1) * a * Math.max(0, 1 - a / cap);
+  return gr.rate * (g.m.grow[k] ?? 1) * (fed(g, k)?.grow ?? 1) * a * Math.max(0, 1 - a / cap);
 }
 
 const boostCache = new WeakMap();
@@ -160,7 +167,7 @@ function boosters(W) {
   return boostCache.get(W);
 }
 // Living stock can be protected: eaters only take what is above the line the player drew.
-export const holdOf = (g, k) => (g.world.things[k].grow ? g.s.hold[k] ?? 0.1 : 0);
+export const holdOf = (g, k) => (g.world.things[k].grow ? g.s.hold[k] ?? g.world.things[k].grow.keep ?? 0.1 : 0);
 export const spare = (g, k) => (g.world.things[k].grow ? Math.max(0, have(g, k) - holdOf(g, k) * capOf(g, k)) : have(g, k));
 
 // ---- space: some things take up room that is shared ----------------------
@@ -205,7 +212,7 @@ export function rates(g) {
       const pm = th.eatAlways ? 1 : phaseMul(g, ph, k, th);
       for (const r in th.eat) want[r] = (want[r] || 0) + th.eat[r] * n * (g.m.eat[k] ?? 1) * (g.m.eat[r] ?? 1) * pm;
     }
-    if (th.grow?.eats) for (const r in th.grow.eats) want[r] = (want[r] || 0) + th.grow.eats[r] * growth(g, k);
+    if (th.grow?.eats) for (const r in th.grow.eats) want[r] = (want[r] || 0) + foodPer(g, k, r) * growth(g, k);
   }
   const ok = {};
   for (const r in want) ok[r] = want[r] > 0 ? Math.min(1, (spare(g, r) + (have(g, r) >= holdOf(g, r) * capOf(g, r) ? last[r] || 0 : 0)) / want[r]) : 1;
@@ -222,7 +229,7 @@ export function rates(g) {
     if (th.grow && n >= 0 && (g.s.seen[k] || th.start)) {
       const x = growth(g, k) * thr[k];
       prod[k] = (prod[k] || 0) + x; (by[k] ||= {}).itself = x;
-      for (const r in th.grow.eats || {}) { cons[r] = (cons[r] || 0) + x * th.grow.eats[r]; (by[r] ||= {})[k] = -x * th.grow.eats[r]; }
+      for (const r in th.grow.eats || {}) { const e = foodPer(g, k, r); cons[r] = (cons[r] || 0) + x * e; (by[r] ||= {})[k] = -x * e; }
     }
     if (th.rot && n) { const x = n * th.rot; cons[k] = (cons[k] || 0) + x; (by[k] ||= {}).rot = -x; }
     if (!n || g.s.off[k]) continue;
@@ -281,6 +288,7 @@ export function reveal(g) {
     seen('thing.' + k, th.name, byShow || g.m.show[k], th.found);
   }
   for (const [k, u] of Object.entries(W.ideas)) seen('idea.' + k, u.name, meets(g, u.show) && ideasOpen(g), null);
+  if (W.feed) seen('feed', W.feed.name, meets(g, W.feed.show), W.feed.found);
   if (W.goal) seen('goal', W.goal.name, meets(g, W.goal.show), W.goal.found);
   if (W.gauge) seen('gauge', W.gauge.name, meets(g, W.gauge.show), W.gauge.found);
   for (const [i, b] of (W.beats || []).entries()) if (!sh['beat.' + i] && meets(g, b.when)) { sh['beat.' + i] = g.s.t || 0.01; log(g, b.text, 'story'); }

@@ -15,3 +15,4 @@ A world is one data file in `public/js/worlds/`, listed in `index.js`. No code i
 - `space`: `{base, per, use}`: shared room. Things with a `use` need free room to be bought or bred. `cap: {space: 2}` in an effect enlarges it
 - `road`: `{start, often, moods, places: {id: {name, icon, good, len, work, show, first}}}`: like `clock`, but the player picks the next place (`steer`). `often` is offered at least every third stop. Effects: `forks: 1` (one more option), `phaseLen: {all}`
 - Keepsakes: `perks.js`, `COMMON` for all worlds plus `OWN[world]`. A run stores the levels it started with in `s.perks`
+- `feed`: `{thing, food, name, show, found, ways: {id: {name, icon, grow, eats, show}}}`: a dial for a growing thing, growth against food. The first way is the default

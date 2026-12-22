@@ -116,6 +116,14 @@ function pickRoad(g, st, R) {
   }
   E.steer(g, best);
 }
+// feed as richly as the flour allows
+function pickFeed(g, st, R) {
+  const F = g.world.feed, W = E.feedWays(g); if (!E.feedOpen(g)) return;
+  if (!st.plan) return void (R() < 0.1 && E.setFeed(g, W[Math.floor(R() * W.length)]));
+  const save = Math.max(0, ...targets(g).filter((t) => t.type === 'idea' && t.cost[F.food]).map((t) => t.cost[F.food])), have = Math.max(0, E.have(g, F.food) - save);
+  const other = Object.entries(g.r.by[F.food] || {}).reduce((s, [k, v]) => s + (v < 0 && k !== F.thing ? -v : 0), 0);
+  E.setFeed(g, W.filter((w) => { const l = (g.r.prod[F.food] || 0) - other - E.feedNeed(g, w); return l >= 0 || have / -l > 25; }).pop() || W[0]);
+}
 function crewRandom(g, R) {
   const T = g.world.things, pool = Object.keys(T).find((k) => T[k].crewPool), jobs = visible(g).filter((k) => T[k].pool), pick = () => jobs[Math.floor(R() * jobs.length)];
   if (R() < 0.5) { const j = pick(); E.assign(g, j, -Math.ceil(E.have(g, j) / 2)); }
@@ -135,8 +143,9 @@ export function play(world, styleName, { seed = 1, maxMin = 90, perks = [], twis
       tapAcc += dt * (st.plan ? 5 : 3);
       while (tapAcc >= 1 && ids.length) { tapAcc--; E.tap(g, ids[Math.floor(R() * ids.length)]) || E.tap(g, ids[0]); }
     }
-    for (const k in world.things) if (world.things[k].grow) { const full = E.have(g, k) / E.capOf(g, k); g.s.hold[k] = full > st.hold * 1.3 + 0.1 ? 0.1 : g.s.up.marks ? Math.max(st.hold, 0.25) : st.hold; }
+    if (st.plan) for (const k in world.things) if (world.things[k].grow) { const full = E.have(g, k) / E.capOf(g, k); g.s.hold[k] = full > st.hold * 1.3 + 0.1 ? 0.1 : g.s.up.marks ? Math.max(st.hold, 0.25) : st.hold; }
     if (t >= nextPlan) { nextPlan = t + (st.plan ? 4 : 15); if (Object.values(world.things).some((x) => x.crewPool)) st.plan ? crewPlan(g, st, targets(g)) : crewRandom(g, R); }
+    if (world.feed && Math.floor(t / 5) !== Math.floor((t - dt) / 5)) pickFeed(g, st, R);
     if (world.road && E.phase(g).left < 4) pickRoad(g, st, R);
     if (t >= nextOpt) { nextOpt = t + 5; const c = visible(g).filter((k) => world.things[k].buy && E.maxBuy(g, k) > 0).length + Object.keys(world.ideas).filter((i) => E.ideaState(g, i) === 'ready').length; log.options.push([t, c]); }
     if (t >= nextAct) { nextAct = t + st.act * (0.7 + 0.6 * R()); act(g, st, R, log); }

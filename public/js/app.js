@@ -65,7 +65,7 @@ function start(id, resume, twist) {
   g = E.createGame(w, { perks: perkEffects(lv, w), save: old, twist, seed: 1 + Math.floor(Math.random() * 1e9) }); g.s.perks = lv; mapSel = null;
   theme(w); tab = 'crew'; sig = ''; newSeen = {}; if (resume) for (const k in g.s.shown) newSeen[k] = 1;
   app.replaceChildren(el(`<div class="top ${P.updateReady() ? 'fresh' : ''}"><canvas></canvas><button class="corner l" aria-label="Back to all worlds">‹</button><button class="corner r" aria-label="Menu">⋯</button></div>`),
-    el('<button class="ticker" aria-label="Open the story so far"><span></span></button>'), ...(w.road ? [el('<div class="road"></div>')] : []), el('<div class="stock"></div>'), el('<div class="list"></div>'),
+    el('<button class="ticker" aria-label="Open the story so far"><span></span></button>'), ...(w.road || w.feed ? [el('<div class="road"></div>')] : []), el('<div class="stock"></div>'), el('<div class="list"></div>'),
     el('<div class="foot"><div class="amt"></div><div class="tabs"></div></div>'));
   $('.corner.l').onclick = hub; $('.corner.r').onclick = menu; $('.ticker').onclick = story;
   const cv = $('.top canvas'); let drag = null;
@@ -163,6 +163,12 @@ function roadRow() { // the choice of what comes next
     const b = el(`<button class="${(r.pick || r.next[0]) === id ? 'on' : ''}"><b>${p.icon} ${esc(p.name)}</b><small class="num">${Object.entries(best).sort((a, b) => b[1] - a[1]).slice(0, 2).map(([q, x]) => `${icon(q)}×${Math.round(x * 10) / 10}`).join(' ') || (p.work.crew ? `all ×${Math.round(p.work.crew * 10) / 10}` : esc(p.good))}</small><small class="md">${p.mood ? p.mood.icon + ' ' + p.mood.name : ''}</small></button>`); b.onclick = () => { E.steer(g, id); refresh(); }; box.append(b);
   }
 }
+function feedRow() {
+  const F = g.world.feed, box = $('.road'), open = E.feedOpen(g); box.hidden = !open; if (!open) return;
+  const ways = E.feedWays(g), key = ways.join(); if (refs.feedKey !== key) { refs.feedKey = key; refs.feed = {}; box.replaceChildren(el(`<span>${esc(F.name)}</span>`)); for (const w of ways) { const W = F.ways[w], b = el(`<button><b>${W.icon} ${esc(W.name)}</b><small>grows ×${W.grow}</small><small class="md num"></small></button>`); b.onclick = () => { E.setFeed(g, w); refresh(); }; box.append(b); refs.feed[w] = b; } }
+  const have = E.have(g, F.food), prod = g.r.prod[F.food] || 0, other = Object.entries(g.r.by[F.food] || {}).reduce((s, [k, v]) => s + (v < 0 && k !== F.thing ? -v : 0), 0);
+  for (const w of ways) { const b = refs.feed[w], need = E.feedNeed(g, w), left = prod - other - need; b.classList.toggle('on', (g.s.feed || ways[0]) === w); const t = left < 0 ? have / -left : Infinity; setH($('.md', b), `<em class="${t < 20 ? 'bad' : ''}">−${num(need)}${icon(F.food)}${t < 600 ? ' · ' + (time(t) || '0s') : ''}</em>`); }
+}
 function listGoal(f) {
   const G = g.world.goal, d = el(`<div class="goal"><p style="margin:4px 4px 12px"><b style="font-size:19px">${esc(G.name)}</b><br><span class="dim">${esc(G.desc)}</span></p></div>`);
   for (const r in G.needs) { const need = E.goalNeed(g, r), keep = G.keep?.includes(r), c = el(`<div class="card"><div class="info"><span class="nm">${icon(r)} ${esc(cap(T(r).name))}</span><span class="fx num"></span><div class="track"><i></i></div></div></div>`), R = { fx: $('.fx', c), i: $('.track i', c), need };
@@ -183,7 +189,7 @@ function refresh() {
   const W = g.world;
   for (const [k, R] of Object.entries(refs.stock)) { const n = g.r.net[k] || 0, c = E.capOf(g, k), full = c < Infinity && E.have(g, k) >= c * 0.995; setT(R.n, num(E.have(g, k)) + (T(k).unit || '')); setH(R.s, `${esc(T(k).name)} <em class="${n < -0.005 ? 'bad' : n > 0.005 ? 'good' : ''}">${full ? 'full' : Math.abs(n) > 0.005 ? signed(n) : ''}</em>`); R.b.classList.toggle('full', full); }
   if (refs.space) { const s = E.space(g), full = s.free < 1; setT(refs.space.n, `${num(s.used)}/${num(s.room)}`); setH(refs.space.s, full ? `${W.space.name} <em class="bad">full</em>` : W.space.name); refs.space.b.classList.toggle('full', full); }
-  if (W.road) roadRow();
+  if (W.road) roadRow(); if (W.feed) feedRow();
   if (tab === 'map') setH(refs.map.cap, mapText());
   const last = g.s.log[g.s.log.length - 1]; if (last) setT($('.ticker span'), last.text);
   const ready = Object.keys(W.ideas).filter((i) => E.ideaState(g, i) === 'ready').length; badge('ideas', ready);

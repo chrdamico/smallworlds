@@ -70,3 +70,4 @@ textarea { width: 100%; min-height: 110px; border-radius: 12px; border: 1px soli
 .tabs .slim { flex: 0 0 64px; }
 .wrow { position: relative; } .spk { position: absolute; top: 8px; right: 8px; min-height: 40px; min-width: 52px; padding: 0 10px; border-radius: 12px; background: #0005; font-weight: 700; } .note { padding: 10px 12px; border-radius: 12px; background: #fff1; color: var(--ink) !important; font-size: 14px; }
 #sheet .perk { background: #0002; } #sheet h3 span { font-size: 18px; }
+.road .md em { font-style: normal; }

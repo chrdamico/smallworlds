@@ -17,7 +17,7 @@ Linear prices (buying in bulk stays fun), promotions that use up a helper, breed
 ## Known weak spots
 - Rooftops: the "expert" bot still has odd slow runs (up to 49 min). Looks like bot greed near the end, not proven.
 - Under the Hill: random play sometimes needs over 90 minutes.
-- Mother Dough: flour is never scarce after two minutes, so it is not a decision.
+- Mother Dough: the bowl keeps 30% by default, because a player who never drags the line used to starve the dough. The "expert" bot is slower than the sensible one here.
 - Under the Hill: one of each building is often enough for the bots.
 - The Walking Town: bot runs vary a lot (some take 35-40 min): the greedy bots spend every berry and stall in the middle. Not known if people do the same.
 - Bots measure pacing, not fun. Fun needs Christian's feedback.
