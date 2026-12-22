@@ -8,7 +8,7 @@ const obj = (x) => (x && typeof x === 'object' && !Array.isArray(x) ? x : {}), n
 const levels = (id, l, run) => { const P = run ? { ...flat(id), ...perksOf(id) } : perksOf(id), out = {}; for (const [k, v] of Object.entries(obj(l))) if (P[k]) out[k] = Math.max(0, Math.min(P[k].max, Math.floor(n(v)))); return out; };
 // when prices or steps of the tree change, raise TREE: everything bought is paid back
 const TREE = 2;
-export const blank = () => ({ n: 0, stars: 0, twists: {}, earned: 0, perks: {}, pv: 0, tv: TREE });
+export const blank = () => ({ n: 0, stars: 0, twists: {}, paths: {}, earned: 0, perks: {}, pv: 0, tv: TREE });
 export const sparks = (d, id) => { const w = d.worlds[id]; return w ? Math.max(0, w.earned - spent(id, w.perks)) : 0; };
 // v1 had one purse for all worlds: give each world the sparks it earned, and take back what was bought, to be spent again
 function fromV1(d) {
@@ -21,14 +21,14 @@ function fromV1(d) {
 export function normal(d) {
   d = obj(d); if (d.v !== 2) d = fromV1(d);
   const out = { v: 2, worlds: {}, runs: {}, ended: {}, amt: [1, 10, 'max'].includes(d.amt) ? d.amt : 1 };
-  for (const [k, v] of Object.entries(obj(d.worlds))) { const w = obj(v); out.worlds[k] = { n: n(w.n), stars: n(w.stars), twists: obj(w.twists), earned: n(w.earned), perks: w.tv === TREE ? levels(k, w.perks) : {}, pv: n(w.pv), tv: TREE, ...(n(w.best) > 0 ? { best: w.best } : {}) }; }
+  for (const [k, v] of Object.entries(obj(d.worlds))) { const w = obj(v); out.worlds[k] = { n: n(w.n), stars: n(w.stars), twists: obj(w.twists), paths: obj(w.paths), earned: n(w.earned), perks: w.tv === TREE ? levels(k, w.perks) : {}, pv: n(w.pv), tv: TREE, ...(n(w.best) > 0 ? { best: w.best } : {}) }; }
   for (const [k, v] of Object.entries(obj(d.ended))) out.ended[k] = n(v);
   for (const [k, v] of Object.entries(obj(d.runs))) if (v && typeof v === 'object' && v.a && !v.done) out.runs[k] = { ...v, perks: levels(k, v.perks, true), at: n(v.at) || 1 };
   return out;
 }
 // for keepsakes the last choice wins (pv counts choices), so they can be taken back
 export function merge(a, b, keepRun) { // b is added into a
-  for (const [k, w] of Object.entries(b.worlds)) { const o = (a.worlds[k] ||= blank()); for (const f of ['n', 'stars', 'earned']) o[f] = Math.max(o[f], w[f]); if ((w.pv || 0) > (o.pv || 0)) { o.perks = { ...w.perks }; o.pv = w.pv; } else if ((w.pv || 0) === (o.pv || 0)) for (const [p, l] of Object.entries(w.perks)) o.perks[p] = Math.max(o.perks[p] || 0, l); Object.assign(o.twists, { ...w.twists, ...o.twists }); if (w.best) o.best = Math.min(o.best || Infinity, w.best); }
+  for (const [k, w] of Object.entries(b.worlds)) { const o = (a.worlds[k] ||= blank()); for (const f of ['n', 'stars', 'earned']) o[f] = Math.max(o[f], w[f]); if ((w.pv || 0) > (o.pv || 0)) { o.perks = { ...w.perks }; o.pv = w.pv; } else if ((w.pv || 0) === (o.pv || 0)) for (const [p, l] of Object.entries(w.perks)) o.perks[p] = Math.max(o.perks[p] || 0, l); Object.assign(o.twists, { ...w.twists, ...o.twists }); o.paths = { ...(w.paths || {}), ...(o.paths || {}) }; if (w.best) o.best = Math.min(o.best || Infinity, w.best); }
   for (const [k, t] of Object.entries(b.ended)) a.ended[k] = Math.max(a.ended[k] || 0, t);
   for (const [k, r] of Object.entries(b.runs)) if (k !== keepRun && (!a.runs[k] || r.at > (a.runs[k].at || 0))) a.runs[k] = r; // the run played last wins
   for (const k of Object.keys(a.runs)) if (k !== keepRun && (a.runs[k].at || 0) <= (a.ended[k] || 0)) delete a.runs[k];

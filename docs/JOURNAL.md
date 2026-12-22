@@ -2,6 +2,14 @@
 
 Christian, 22 Dec 2026: no more hourly sessions. Change things only when he gives feedback or asks.
 
+## 22 Dec 2026: paths, and a long world
+Christian: likes a long world (about an hour, not more) and paths like Shark Game's modifiers, in a few worlds only, never forced. His real times match the bots.
+Engine `paths`: a world offers three ways to become another game, optional, one per run, two taps, cannot be undone. `gone` takes things and ideas away (they stop counting as conditions), `give`/`do` add, `meter` is a number to live by (menu balance, or the worst-fed machine). First finish of a path pays 4.
+Mother Dough: Wild Bakery, Grand Cafe, Factory (bots 24-30 min, no path ~35).
+The Night Train (`train`, ~56 min): road + market + space, stations `wants` different goods; paths Sleeper, Express, Ghost Train.
+First version had 21 minutes with nothing new (violins short); seven more ideas paid with other goods fixed it, longest wait now ~3-7 min. Look at `nothing new` in `npm run play` before shipping a long world.
+Weak spot: a bot on random stations is as fast as the planning one, so the route is flavour so far; choosing what to sell matters (~20%). Raising wants or lowering `dull` did not change that.
+
 ## 22 Dec 2026: softer prestige, slower worlds, two new worlds
 Keepsakes: 4 sparks each, all one level, much weaker numbers, no buttons any more (sky and whistle became `rush`: everyone ×2 for a moment, by itself); all purchases refunded (`TREE` in store.js). Finishing pays 5 every time.
 `tempo` per world slows every flow evenly; worlds are ~35 min, stars at 40 and 30.

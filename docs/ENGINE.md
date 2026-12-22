@@ -23,3 +23,7 @@ A world is one data file in `public/js/worlds/`, listed in `index.js`. No code i
 - `ring`: `{tab, base, start, grow, floor, love, hate, lands: {id: {name, icon, color, loves, hates, show}}}`; things with `land: id` work times the strength of that land. Effects: `slots`, `love`, `sprout`
 - `market`: `{coin, mail, name, show, period, back, fade, goods: {id: {price, mail}}}`; things with `sell: n` sell what is in the window, after workers took what they need. Effects: `worth: {all}`, `fade`, `crave`, `windows`
 - Effect `rush: {turn: [secs, x], idea: [secs, x]}`: everybody works x times as fast for a moment after a change of phase or place, or after a new idea
+
+## Paths (optional)
+`paths: { name, show, found, ways: { id: { name, icon, desc, lose, gone: [things and ideas], give, do: effects, meter, after } } }`. Things and ideas that belong to one path use `show: { path: [id] }`. An idea of `gone` counts as known in `up` conditions, so it never blocks the way; the test buys every remaining idea to prove it.
+`meter`: `{ to: kind, low, best, menu: { thing: share } }` (balance of what is made) or without `menu` (the worst-fed machine). A road world with a market can give each place `wants: { good: multiplier }`; `market.dull` is the price elsewhere.

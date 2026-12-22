@@ -113,6 +113,26 @@ const OWN = {
       stars: { name: 'Written in the stars', icon: '🌟', desc: 'Every song you know makes everything you build 2% better.', do: () => ({ syn: { to: 'machine', per: '@ideas', amt: 0.02 } }) },
     } },
   },
+  train: {
+    track: { name: 'Track', icon: '🛤️', nodes: {
+      postcards: { name: 'Postcards', icon: '🎴', desc: 'Arriving anywhere brings 2 seconds of everybody’s work.', do: () => ({ burst: 2 }) },
+      oldmap: { name: 'An old map', icon: '🗺️', desc: 'One more station to choose from, from the start.', do: () => ({ forks: 1 }) },
+      owl: { name: 'The owl on the roof', icon: '🦉', desc: 'A new helper, early in the game: night owls bring coal and secrets, and need no berth.', do: () => ({ flag: 'owl' }) },
+      welcome: { name: 'They were waiting for you', icon: '👋', desc: 'For 10 seconds after arriving anywhere, everyone works twice as fast.', do: () => ({ rush: { turn: [10, 2] } }) },
+    } },
+    people: { name: 'People', icon: '🛎️', nodes: {
+      uniform: { name: 'A uniform that fits', icon: '🧥', desc: 'Everyone on board works 12% more.', do: pct('crew', 0.12) },
+      berths: { name: 'Folding beds', icon: '🛏️', desc: 'Every wagon holds 15% more.', do: () => ({ cap: { space: 1.15 } }) },
+      tips: { name: 'Generous tips', icon: '🪙', desc: 'Everything you sell is worth 12% more.', do: () => ({ worth: { all: 1.12 } }) },
+      family: { name: 'One big family', icon: '🫂', desc: 'The longer the train, the better everyone on board: +15% with 10 wagons, +30% with 100.', do: log('crew', 'wagon', 0.15) },
+    } },
+    engine: { name: 'Engine', icon: '⚙️', nodes: {
+      wrench: { name: 'A good wrench', icon: '🔧', desc: 'Machines cost 10% less.', do: () => ({ cost: { machine: 0.9 } }) },
+      ember: { name: 'It never went out', icon: '🔥', desc: 'All coal +20%.', do: () => ({ res: { coal: 1.2 } }) },
+      napkin: { name: 'The first napkin', icon: '📐', desc: 'Lanterns and steam shovels are known from the start.', do: () => ({ know: ['lanterns', 'steam'] }) },
+      rhythm: { name: 'Ta-dum, ta-dum', icon: '🥁', desc: 'Every secret you know makes all machines 2% better.', do: () => ({ syn: { to: 'machine', per: '@ideas', amt: 0.02 } }) },
+    } },
+  },
   underhill: {
     deep: { name: 'Deep', icon: '⛏️', nodes: {
       claws: { name: 'Sharp claws', icon: '🐾', desc: 'Digging and mining +12%.', do: pct(['digger', 'coaler', 'orer', 'singer'], 0.12) },

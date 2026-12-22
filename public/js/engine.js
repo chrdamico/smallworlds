@@ -69,6 +69,7 @@ export function rebuild(g) {
   const tw = g.world.twists?.[g.s.twist];
   if (tw) applyEffect(m, tw.do);
   for (const id of g.s.mods || []) applyEffect(m, g.world.rolls?.pool[id]?.do);
+  if (g.s.path) applyEffect(m, g.world.paths?.ways[g.s.path]?.do);
   if (g.s.buff) applyEffect(m, powerOf(g, g.s.buff.id)?.buff);
   for (const [id, u] of Object.entries(g.world.ideas)) if (g.s.up[id]) applyEffect(m, u.do);
   g.m = m;
@@ -89,11 +90,30 @@ export function meets(g, c) {
   for (const [k, v] of Object.entries(c.seen || {})) if ((g.s.seen[k] || 0) < v) return false;
   for (const [k, v] of Object.entries(c.have || {})) if (have(g, k) < v) return false;
   for (const f of c.flag || []) if (!g.m.flag[f]) return false;
-  for (const u of c.up || []) if (!g.s.up[u]) return false;
+  if (c.path && !c.path.includes(g.s.path)) return false;
+  for (const u of c.up || []) if (!g.s.up[u] && !gone(g, u)) return false; // what a path takes away never blocks the way
   if (c.any && !c.any.some((u) => g.s.up[u])) return false;
   if (c.crowded) { const x = space(g); if (x.used < c.crowded * x.room) return false; }
   if (c.t && g.s.t < c.t) return false;
   return true;
+}
+
+// ---- paths: at some point a world may offer to become another game. Optional, one per run ----
+const goneList = (g) => g.world.paths?.ways[g.s.path]?.gone;
+export const gone = (g, k) => !!goneList(g)?.includes(k);
+export const pathOpen = (g) => !!g.world.paths && !g.s.path && !!g.s.shown.paths;
+export function takePath(g, id) {
+  const P = g.world.paths?.ways[id]; if (!P || !pathOpen(g)) return false;
+  burst(g, 60); for (const k of P.gone || []) if (g.world.things[k]) g.s.a[k] = 0;
+  g.s.path = id; g.s.pathAt = g.s.t; for (const [k, n] of Object.entries(P.give || {})) add(g, k, n);
+  rebuild(g); log(g, P.after, 'story'); reveal(g); g.r = rates(g); g.events.push({ type: 'path', id }); return true;
+}
+// a meter some paths live by. menu: guests want a bit of everything. chain: the machines are as good as the worst-fed one
+export function meter(g) {
+  const M = g.world.paths?.ways[g.s.path]?.meter; if (!M) return null; let v = 1, low = null;
+  if (M.menu) { const x = Object.entries(M.menu).map(([k, w]) => [k, (g.r?.prod[k] || 0) / w]), top = Math.max(1e-9, ...x.map((y) => y[1])); [low, v] = x.sort((a, b) => a[1] - b[1])[0]; v = Math.min(1, (v / top) * 1.25); M.now = x.map(([k, y]) => [k, Math.min(1, (y / top) * 1.25)]); }
+  else for (const k in g.world.things) if (g.world.things[k].kind === M.to && have(g, k) >= 1 && !g.s.off[k]) { const t = g.r?.thr[k] ?? 1; if (t < v) { v = t; low = k; } }
+  return { v, low, x: M.low + (M.best - M.low) * v, M };
 }
 
 // ---- clock -------------------------------------------------------------
@@ -158,8 +178,10 @@ export const inWindow = (g) => g.s.mk.on.filter((k) => shown(g, 'thing.' + k)).s
 export function takeOut(g, k) { g.s.mk.on = inWindow(g).filter((x) => x !== k); g.s.mk.touched = 1; g.r = rates(g); }
 export function putInWindow(g, k) { const m = g.s.mk; if (!goodsOpen(g).includes(k)) return; m.touched = 1; m.on = inWindow(g).filter((x) => x !== k); m.on.push(k); m.on = m.on.slice(-windows(g)); g.r = rates(g); }
 // what people are ready to pay when they have not seen it for a while: a slow mood per good, sometimes a longing
-export function wish(g, k) { const M = g.world.market, j = Object.keys(M.goods).indexOf(k), i = Math.floor(g.s.t / M.period + j * 0.37), x = dice(g.s.mk.seed + i * 131, j + 1); return x < 0.18 ? { v: 2.2 * g.m.crave, mood: 'longing' } : x < 0.36 ? { v: 0.6, mood: 'bored' } : { v: 0.85 + 0.45 * dice(g.s.mk.seed + i * 17, j + 60), mood: '' }; }
-export const priceOf = (g, k) => g.world.market.goods[k].price * (g.m.worth[k] ?? 1) * (g.m.worth.all ?? 1) * (g.s.mk.p[k] ?? 1);
+export function wish(g, k) { const M = g.world.market, j = Object.keys(M.goods).indexOf(k), i = Math.floor(g.s.t / M.period + j * 0.37), x = dice(g.s.mk.seed + i * 131, j + 1); return x < (M.long ?? 0.18) ? { v: 2.2 * g.m.crave, mood: 'longing' } : x < (M.long ?? 0.18) + (M.bore ?? 0.18) ? { v: 0.6, mood: 'bored' } : { v: 0.85 + 0.45 * dice(g.s.mk.seed + i * 17, j + 60), mood: '' }; }
+// on a road, every place wants different things
+export const wantAt = (g, k, p) => (g.world.road && g.world.market ? g.world.road.places[p ?? g.s.road.at].wants?.[k] ?? g.world.market.dull ?? 1 : 1);
+export const priceOf = (g, k) => wantAt(g, k) * g.world.market.goods[k].price * (g.m.worth[k] ?? 1) * (g.m.worth.all ?? 1) * (g.s.mk.p[k] ?? 1);
 export function sellCap(g, ph) { let c = 0; for (const k in g.world.things) { const s = g.world.things[k].sell; if (s && have(g, k) && !g.s.off[k]) c += s * tempo(g) * have(g, k) * unitMul(g, k, ph); } return c; }
 function trade(g, dt) {
   const M = g.world.market, on = inWindow(g), p = g.s.mk.p; if (!marketOpen(g)) return;
@@ -240,6 +262,7 @@ export function unitMul(g, k, ph = phase(g)) {
   let x = (m.mul[k] ?? 1) * (m.mul[th.kind] ?? 1) * m.all * phaseMul(g, ph, k, th);
   for (const y of m.syn) if (y.to === k || y.to === th.kind || y.to === 'all') x *= 1 + y.amt * Math.min(y.max ?? Infinity, y.log ? Math.log10(1 + per(g, y.per)) : per(g, y.per));
   for (const [b, B] of boosters(g.world)) if (B.to.includes(k) || B.to.includes(th.kind)) x *= 1 + B.amt * have(g, b);
+  if (g.s.path) { const M = g.world.paths?.ways[g.s.path]?.meter; if (M && M.to === th.kind) x *= meter(g).x; }
   x *= rushMul(g);
   if (th.land && g.s.ring) x *= landMul(g, th.land);
   if (g.m.flag.mix && th.kind === 'folk') x *= 1 + 0.05 * new Set(g.s.ring.map((f) => f.l).filter(Boolean)).size;
@@ -359,12 +382,13 @@ export function reveal(g) {
   for (const [k, u] of Object.entries(W.ideas)) seen('idea.' + k, u.name, meets(g, u.show) && ideasOpen(g), null);
   if (W.feed) seen('feed', W.feed.name, meets(g, W.feed.show), W.feed.found);
   if (W.market) seen('market', W.market.name, meets(g, W.market.show), W.market.found);
+  if (W.paths) seen('paths', W.paths.name, meets(g, W.paths.show), W.paths.found);
   if (W.goal) seen('goal', W.goal.name, meets(g, W.goal.show), W.goal.found);
   if (W.gauge) seen('gauge', W.gauge.name, meets(g, W.gauge.show), W.gauge.found);
   for (const [i, b] of (W.beats || []).entries()) if (!sh['beat.' + i] && meets(g, b.when)) { sh['beat.' + i] = g.s.t || 0.01; log(g, b.text, 'story'); }
 }
 export const ideasOpen = (g) => meets(g, g.world.ideasShow);
-export const shown = (g, key) => !!g.s.shown[key];
+export const shown = (g, key) => !!g.s.shown[key] && !(g.s.path && gone(g, key.slice(key.indexOf('.') + 1)));
 
 // ---- powers: buttons with a pause, unlocked by keepsakes ------------------
 // burst: seconds of everybody's work at once · flip: next phase of the clock · go: on to the next place · fill: bowls · free: the next idea · buff + secs

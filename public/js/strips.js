@@ -113,7 +113,23 @@ function planet(c, w, h, g, now, top) {
   const folk = Object.keys(g.world.things).filter((k) => g.world.things[k].kind === 'folk' && E.have(g, k) >= 1); folk.forEach((k, j) => stick(g.world.things[k].icon, -now / 9000 + (j * Math.PI * 2) / folk.length, r + 11 + Math.abs(Math.sin(now / 260 + j)) * 2, 11));
   draw(true); const hole = ring.filter((f) => !f.l).length; if (hole) label(c, w, top, hole > 1 ? `${hole} empty fields. Tap the planet` : 'An empty field. Tap the planet');
 }
-const P = { sky, bowl, shaft, road, shop, planet };
+const NIGHT = { yard: [34, 34, 48], garden: [30, 62, 52], town: [66, 48, 84], forest: [16, 42, 40], snow: [92, 108, 146], theatre: [92, 34, 50], light: [26, 60, 96], moon: [54, 50, 104] };
+function rail(c, w, h, g, now, top) {
+  const ph = E.phase(g); if (seenAt !== ph.id) { was = NIGHT[seenAt] ? seenAt : ph.id; seenAt = ph.id; since = now; } if (!NIGHT[was]) was = ph.id;
+  const t = Math.min(1, (now - since) / 1600), land = mix(NIGHT[was], NIGHT[ph.id], t), dawn = g.s.shown.goal ? 1 : 0, go = now * 0.045;
+  const gr = c.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#0b0e22'); gr.addColorStop(1, rgb(mix(land, dawn ? [255, 170, 110] : [80, 80, 130], dawn ? 0.65 : 0.3))); c.fillStyle = gr; c.fillRect(0, 0, w, h);
+  c.fillStyle = '#fff'; for (let i = 0; i < 34; i++) { c.globalAlpha = 0.3 + 0.4 * Math.abs(Math.sin(now / 1300 + i)); c.fillRect(hash(i) * w, hash(i + 60) * h * 0.55, 1.5, 1.5); } c.globalAlpha = 1;
+  const mr = ph.id === 'moon' ? 21 : 9; c.fillStyle = '#f4efd6'; c.beginPath(); c.arc(w * 0.8, top + 34, mr, 0, 7); c.fill();
+  c.fillStyle = rgb(mix(land, [0, 0, 0], 0.35)); c.beginPath(); c.moveTo(0, h); for (let x = 0; x <= w; x += 8) c.lineTo(x, h - 28 - Math.sin((x + go * 0.12) / 55) * (ph.id === 'snow' ? 17 : 6) - Math.sin((x + go * 0.12) / 23) * 3); c.lineTo(w, h); c.fill();
+  const prop = { yard: '🏭', garden: '🌿', town: '🏢', forest: '🌲', snow: '🏔️', theatre: '🎭', light: '🗼', moon: '⭐' }[ph.id]; c.textAlign = 'center'; c.globalAlpha = 0.75 * t; for (let i = 0; i < 7; i++) { const span = w + 80, x = ((((hash(i + 3) * span - go * 0.5) % span) + span) % span) - 40; c.font = `${15 + hash(i) * 9}px system-ui`; c.fillText(prop, x, h - 19); } c.globalAlpha = 1;
+  c.fillStyle = '#0a0c1a'; c.fillRect(0, h - 13, w, 13); c.fillStyle = '#4a4d6d'; c.fillRect(0, h - 13, w, 2); for (let i = -1; i < w / 18 + 1; i++) c.fillRect(i * 18 - (go % 18), h - 10, 9, 2);
+  const n = Math.min(9, 1 + crowd(E.have(g, 'wagon'), 8)), col = { sleeper: '#5a5f9e', express: '#c2473f', ghost: '#7fb8b0' }[g.s.path] || '#3f6a5e', x0 = w * 0.76, bump = (i) => Math.abs(Math.sin(now / 150 + i)) * 0.9; if (g.s.path === 'ghost') c.globalAlpha = 0.78 + 0.15 * Math.sin(now / 600);
+  for (let i = 0; i < n; i++) { const x = x0 - 34 - i * 33, y = h - 33 + bump(i); if (x < -34) break; c.fillStyle = col; c.beginPath(); c.roundRect(x, y, 30, 17, 3); c.fill(); c.fillStyle = '#ffdf93'; for (let j = 0; j < 3; j++) { c.globalAlpha *= hash(i * 3 + j + Math.floor(now / 9000)) > 0.25 ? 1 : 0.35; c.fillRect(x + 4 + j * 8.5, y + 4, 5.5, 6); c.globalAlpha = 1; } c.fillStyle = '#15182b'; for (const q of [7, 23]) { c.beginPath(); c.arc(x + q, y + 18, 3, 0, 7); c.fill(); } }
+  const y = h - 36 + bump(4); c.fillStyle = '#2c2f4e'; c.beginPath(); c.roundRect(x0, y + 4, 34, 16, [3, 8, 3, 3]); c.fill(); c.fillRect(x0, y - 4, 12, 12); c.fillRect(x0 + 24, y - 3, 5, 9); c.fillStyle = '#ffdf93'; c.fillRect(x0 + 3, y - 1, 6, 6); c.globalAlpha = 0.22; c.beginPath(); c.moveTo(x0 + 34, y + 11); c.lineTo(w, y - 2); c.lineTo(w, y + 26); c.fill(); c.globalAlpha = 1; c.fillStyle = '#15182b'; for (const q of [7, 18, 28]) { c.beginPath(); c.arc(x0 + q, y + 21, 3.6, 0, 7); c.fill(); }
+  c.fillStyle = '#fff'; for (let i = 0; i < 7; i++) { const u = (now / 1700 + i / 7) % 1; c.globalAlpha = 0.28 * (1 - u); c.beginPath(); c.arc(x0 + 26 - u * 90, y - 6 - u * 15, 3 + u * 7, 0, 7); c.fill(); } c.globalAlpha = 1;
+  c.fillStyle = '#ffc76b'; c.fillRect(0, h - 3, w * ph.frac, 3); label(c, w, top, `${ph.name}${ph.mood ? ` ${ph.mood.icon} ${ph.mood.name}` : ''} · ${Math.ceil(ph.left)}s`);
+}
+const P = { rail, sky, bowl, shaft, road, shop, planet };
 export function paint(cv, g, now, top) {
   const w = cv.clientWidth, h = cv.clientHeight, d = Math.min(3, devicePixelRatio || 1);
   if (cv.width !== Math.round(w * d) || cv.height !== Math.round(h * d)) { cv.width = Math.round(w * d); cv.height = Math.round(h * d); }
