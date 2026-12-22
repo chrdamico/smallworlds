@@ -121,6 +121,7 @@ function pickRoad(g, st, R) {
     for (const k of visible(g)) { const th = g.world.things[k], n = E.have(g, k); if (!n) continue; for (const res in th.make || {}) gain[res] = (gain[res] || 0) + n * E.outOf(g, k, res, E.unitMul(g, k, ph)) * len * (th.eat ? g.r.thr[k] ?? 1 : 1); }
     if (g.world.market && E.marketOpen(g)) { const M = g.world.market, c = E.sellCap(g, ph) * len, l = E.goodsOpen(g).map((k) => { const n = Math.min(c, E.have(g, k) + (gain[k] || 0)); return [n * E.wantAt(g, k, p) * M.goods[k].price * 0.6, n * M.goods[k].mail]; }).sort((a, b) => b[0] - a[0]).slice(0, E.windows(g)); for (const [a, b] of l) { gain[M.coin] = (gain[M.coin] || 0) + a; gain[M.mail] = (gain[M.mail] || 0) + b; } }
     for (const t of tg) for (const [res, c] of Object.entries(t.cost)) { const miss = c - E.have(g, res); if (miss > 0) v += (t.w * Math.min(1, (gain[res] || 0) / miss)) / Object.keys(t.cost).length; }
+    for (const x of r.on || []) if (x.to === p) { let u = 0; for (const t of tg) if (t.cost[x.k]) { const miss = t.cost[x.k] - E.have(g, x.k); if (miss > 0) u += (t.w * Math.min(1, E.fare(g, x) / miss)) / Object.keys(t.cost).length; } v += u + 0.15; }
     v /= len ** 0.5; if (!r.seen?.[p]) v *= 1.3; if (v > bv) { bv = v; best = p; }
   }
   E.steer(g, best);
@@ -159,7 +160,7 @@ function crewRandom(g, R) {
 }
 
 export function play(world, styleName, { seed = 1, maxMin = 90, perks = [], twist = null, mods = [], over = {}, trace = null } = {}) {
-  const st = { ...STYLES[styleName], ...over }, R = rng(seed), g = E.createGame(world, { perks, twist, mods, seed });
+  const st = { ...STYLES[styleName], ...over }, R = rng(seed), g = E.createGame(world, { perks, twist, mods, seed, fate: over.path || (world.paths && Object.keys(world.paths.ways)[seed % Object.keys(world.paths.ways).length]) });
   const log = { buys: [], reveals: [], ideas: [], options: [], bought: {}, starved: 0 };
   const dt = 0.25; let nextAct = 0, nextPlan = 0, tapAcc = 0, idle = 0, nextOpt = 5;
   while (!g.s.done && g.s.t < maxMin * 60) {
@@ -172,7 +173,6 @@ export function play(world, styleName, { seed = 1, maxMin = 90, perks = [], twis
       while (tapAcc >= 1 && ids.length) { tapAcc--; E.tap(g, ids[Math.floor(R() * ids.length)]) || E.tap(g, ids[0]); }
     }
     if (st.plan) for (const k in world.things) if (world.things[k].grow) { const full = E.have(g, k) / E.capOf(g, k); g.s.hold[k] = full > st.hold * 1.3 + 0.1 ? 0.1 : g.s.up.marks ? Math.max(st.hold, 0.25) : st.hold; }
-    if (world.paths && E.pathOpen(g) && st.path !== 'none' && t > g.s.shown.paths + 20) E.takePath(g, st.path || Object.keys(world.paths.ways)[seed % Object.keys(world.paths.ways).length]);
     if (t >= nextPlan) { nextPlan = t + (st.plan ? 4 : 15); if (Object.values(world.things).some((x) => x.crewPool)) st.plan ? crewPlan(g, st, targets(g)) : crewRandom(g, R); }
     if (st.plan) for (const id of g.m.powers) if (!E.powerWait(g, id)) { const p = E.powerOf(g, id); if (p.flip ? t > 20 && E.phase(g).left > 6 : p.go ? E.phase(g).frac > 0.4 : p.burst || p.buff ? t > 60 : p.free ? Object.keys(world.ideas).some((i) => E.ideaState(g, i) === 'open') : true) { if (p.go) pickRoad(g, st, R); E.usePower(g, id); } }
     if (world.feed && Math.floor(t / 5) !== Math.floor((t - dt) / 5)) pickFeed(g, st, R);

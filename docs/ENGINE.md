@@ -25,5 +25,6 @@ A world is one data file in `public/js/worlds/`, listed in `index.js`. No code i
 - Effect `rush: {turn: [secs, x], idea: [secs, x]}`: everybody works x times as fast for a moment after a change of phase or place, or after a new idea
 
 ## Paths (optional)
+The game picks (`fate` in createGame), `wait` seconds after `found`. `road.riders: { seats, secs, show, pays: [goods], who: [{ icon, name, hello, bye }] }` adds passengers; effects `seats`, `tips`. `pace: { thing, idea }` spaces discoveries.
 `paths: { name, show, found, ways: { id: { name, icon, desc, lose, gone: [things and ideas], give, do: effects, meter, after } } }`. Things and ideas that belong to one path use `show: { path: [id] }`. An idea of `gone` counts as known in `up` conditions, so it never blocks the way; the test buys every remaining idea to prove it.
 `meter`: `{ to: kind, low, best, menu: { thing: share } }` (balance of what is made) or without `menu` (the worst-fed machine). A road world with a market can give each place `wants: { good: multiplier }`; `market.dull` is the price elsewhere.

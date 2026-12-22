@@ -9,7 +9,7 @@ export function createGame(world, opts = {}) {
     perks: opts.perks || [], // list of effect objects
     s: opts.save || {
       w: world.id, t: 0, a: {}, seen: {}, up: {}, off: {}, goal: {}, shown: {}, log: [], gauge: {}, done: false,
-      twist: opts.twist || null, mods: opts.mods || [], clicks: 0, bought: {},
+      twist: opts.twist || null, mods: opts.mods || [], clicks: 0, bought: {}, fate: opts.fate || null, seed: opts.seed || 1,
     },
     m: null, r: null, events: [],
   };
@@ -41,12 +41,12 @@ export function log(g, text, kind = '') {
 const EMPTY = () => ({ mul: {}, eat: {}, cost: {}, res: {}, cap: {}, grow: {}, syn: [], all: 1, ideas: 1, goal: 1, tap: 1,
   start: {}, night: {}, phaseLen: {}, bothWays: false, gaugeWide: 0, show: {}, forks: 0,
   flag: {}, gives: {}, know: [], powers: [], burst: 0, makes: {},
-  worth: {}, fade: 1, crave: 1, rush: {}, windows: 0, slots: 0, love: 0, sprout: 1 });
+  worth: {}, fade: 1, crave: 1, rush: {}, windows: 0, slots: 0, love: 0, seats: 0, tips: 1, sprout: 1 });
 
 export function applyEffect(m, e) {
   if (!e) return;
   for (const k of ['mul', 'eat', 'cost', 'res', 'cap', 'grow', 'phaseLen', 'gives', 'worth']) for (const [t, v] of Object.entries(e[k] || {})) m[k][t] = (m[k][t] ?? 1) * v;
-  for (const k of ['all', 'ideas', 'goal', 'tap', 'fade', 'crave', 'sprout']) if (e[k]) m[k] *= e[k];
+  for (const k of ['all', 'ideas', 'goal', 'tap', 'fade', 'crave', 'sprout', 'tips']) if (e[k]) m[k] *= e[k];
   if (e.syn) m.syn.push(...[].concat(e.syn));
   for (const [t, v] of Object.entries(e.start || {})) m.start[t] = (m.start[t] || 0) + v;
   // phase: {night:{pigeon:1}} overrides how much a thing works in a phase of the clock
@@ -56,7 +56,7 @@ export function applyEffect(m, e) {
   if (e.burst) m.burst += e.burst; // seconds of work, paid out whenever the phase or place changes
   for (const [k, o] of Object.entries(e.makes || {})) m.makes[k] = { ...(m.makes[k] || {}), ...o }; // a thing that makes something by just being there
   for (const [k, v] of Object.entries(e.rush || {})) m.rush[k] = v; // {turn|idea: [seconds, ×]}: everybody hurries for a moment, by itself
-  for (const k of ['windows', 'slots', 'love']) if (e[k]) m[k] += e[k];
+  for (const k of ['windows', 'slots', 'love', 'seats']) if (e[k]) m[k] += e[k];
   if (e.bothWays) m.bothWays = true;
   if (e.forks) m.forks += e.forks;
   if (e.gaugeWide) m.gaugeWide += e.gaugeWide;
@@ -98,13 +98,15 @@ export function meets(g, c) {
   return true;
 }
 
-// ---- paths: at some point a world may offer to become another game. Optional, one per run ----
+// ---- paths: at some point a world becomes another game. Which one is not up to the player (s.fate) ----
 const goneList = (g) => g.world.paths?.ways[g.s.path]?.gone;
 export const gone = (g, k) => !!goneList(g)?.includes(k);
 export const pathOpen = (g) => !!g.world.paths && !g.s.path && !!g.s.shown.paths;
 export function takePath(g, id) {
   const P = g.world.paths?.ways[id]; if (!P || !pathOpen(g)) return false;
-  burst(g, 60); for (const k of P.gone || []) if (g.world.things[k]) g.s.a[k] = 0;
+  const back = {}; // what goes away is paid back in full
+  for (const k of P.gone || []) if (g.world.things[k]) { const n = Math.floor(Math.min(have(g, k), g.s.bought[k] || 0)); g.s.a[k] = 0; if (n > 0) for (const [r, v] of Object.entries(costOf(g, k, n))) if (!P.gone.includes(r)) back[r] = (back[r] || 0) + v; }
+  burst(g, 45); for (const [r, v] of Object.entries(back)) add(g, r, Math.min(v, Math.max(0, capOf(g, r) - have(g, r)))); g.s.pathGot = back;
   g.s.path = id; g.s.pathAt = g.s.t; for (const [k, n] of Object.entries(P.give || {})) add(g, k, n);
   rebuild(g); log(g, P.after, 'story'); reveal(g); g.r = rates(g); g.events.push({ type: 'path', id }); return true;
 }
@@ -122,6 +124,7 @@ const dice = (a, b) => { let x = Math.imul(a ^ 0x9e3779b9, 0x85ebca6b) ^ Math.im
 function forks(g) {
   const W = g.world.road, r = g.s.road, open = Object.keys(W.places).filter((k) => k !== r.at && meets(g, W.places[k].show)), n = Math.min(open.length, 2 + g.m.forks);
   const list = open.map((k, j) => [dice(r.seed + r.i * 101, j), k]).sort((a, b) => a[0] - b[0]).map((x) => x[1]).slice(0, n);
+  const late = (r.on || []).find((x) => r.i - x.i >= 4 && open.includes(x.to)); if (late && !list.includes(late.to)) list[0] = late.to; // nobody stays on board forever
   // the place you always need is never far away
   if (W.often && r.at !== W.often && !list.includes(W.often) && r.i - (r.last ?? 0) >= 2) list[n - 1] = W.often;
   if (list.includes(W.often)) r.last = r.i;
@@ -134,9 +137,22 @@ export const moodOf = (g, k) => g.world.road.moods?.[k === g.s.road.at ? g.s.roa
 export function place(g, k) { const p = g.world.road.places[k], m = moodOf(g, k); return { ...p, id: k, mood: m, work: m ? Object.fromEntries(Object.entries(p.work).map(([t, x]) => [t, x * (x > 1 ? m.good ?? 1 : 1) * (m.all ?? 1)])) : p.work }; }
 export const placeLen = (g, k) => g.world.road.places[k].len * (moodOf(g, k)?.len ?? 1) * (g.m.phaseLen[k] ?? 1) * (g.m.phaseLen.all ?? 1);
 export function steer(g, k) { if (g.s.road.next.includes(k)) g.s.road.pick = k; }
+// people with a ticket: they get off where they want to go, and pay with what is in their pockets. Nobody is ever angry
+export const seats = (g) => g.world.road.riders.seats + g.m.seats;
+export const fare = (g, x) => Math.max(1, Math.round(x.n * g.m.tips));
+function riders(g) {
+  const R = g.world.road.riders, r = g.s.road; r.on ||= [];
+  for (const x of r.on) x.n = Math.max(x.n, (g.r?.prod[x.k] || 0) * R.secs);
+  const off = r.on.filter((x) => x.to === r.at); r.on = r.on.filter((x) => x.to !== r.at);
+  for (const x of off) { const n = fare(g, x); add(g, x.k, n); r.fares = (r.fares || 0) + 1; log(g, R.who[x.w].bye, 'story'); g.events.push({ type: 'fare', k: x.k, n, w: x.w }); }
+  if (!meets(g, R.show) || r.on.length >= seats(g)) return;
+  const d = (j) => dice((r.seed || 1) + r.i * 389, 50 + j), to = Object.keys(g.world.road.places).filter((k) => k !== r.at && meets(g, g.world.road.places[k].show) && !r.on.some((x) => x.to === k)), ks = R.pays.filter((k) => (g.r?.prod[k] || 0) > 0 && !r.on.some((x) => x.k === k)), who = R.who.map((_, i) => i).filter((i) => !r.on.some((x) => x.w === i) && i !== r.lastWho);
+  if (!to.length || !ks.length || !who.length) return; const pick = (l, j) => l[Math.floor(d(j) * l.length)], k = pick(ks, 1), w = pick(who, 2); r.lastWho = w;
+  r.on.push({ w, to: pick(to, 3), k, n: g.r.prod[k] * R.secs, i: r.i }); if (!off.length) log(g, R.who[w].hello, 'story');
+}
 function walk(g, dt) {
   const r = g.s.road; r.t += dt; if (r.t < placeLen(g, r.at)) return;
-  const to = r.next.includes(r.pick) ? r.pick : r.next[0]; r.mood = r.moods?.[to]; r.at = to; r.t = 0; r.i++; r.pick = null; r.seen = { ...(r.seen || {}), [r.at]: 1 }; r.next = forks(g);
+  const to = r.next.includes(r.pick) ? r.pick : r.next[0]; r.mood = r.moods?.[to]; r.at = to; r.t = 0; r.i++; r.pick = null; r.seen = { ...(r.seen || {}), [r.at]: 1 }; if (g.world.road.riders) riders(g); r.next = forks(g);
   const p = g.world.road.places[r.at]; if (p.first && !g.s.shown['place.' + r.at]) { g.s.shown['place.' + r.at] = g.s.t; log(g, p.first, 'story'); }
 }
 export function phase(g) {
@@ -369,20 +385,25 @@ export function step(g, dt) {
 // ---- things that appear as you go ----------------------------------------
 export function reveal(g) {
   const W = g.world, sh = g.s.shown;
-  const seen = (key, name, cond, msg) => {
+  // W.pace: seconds between two new helpers, and between two new ideas, so that every one gets its moment
+  const seen = (key, name, cond, msg, pace) => {
     if (sh[key] || !cond) return;
+    if (pace && g.s.t > 0) { const q = (g.s.last ||= {}); if (g.s.t - (q[pace] ?? -99) < W.pace[pace]) return; q[pace] = g.s.t; }
     sh[key] = g.s.t || 0.01;
     g.events.push({ type: 'reveal', key, name });
     if (msg) log(g, msg, 'new');
   };
   for (const [k, th] of Object.entries(W.things)) {
+    if (gone(g, k)) continue;
     const byShow = th.show ? meets(g, th.show) : !th.buy && !th.pool ? (g.s.seen[k] || 0) > 0 : true;
-    seen('thing.' + k, th.name, byShow || g.m.show[k], th.found);
+    seen('thing.' + k, th.name, byShow || g.m.show[k], th.found, W.pace && th.buy ? 'thing' : null);
   }
-  for (const [k, u] of Object.entries(W.ideas)) seen('idea.' + k, u.name, meets(g, u.show) && ideasOpen(g), null);
+  for (const [k, u] of Object.entries(W.ideas)) if (!gone(g, k)) seen('idea.' + k, u.name, meets(g, u.show) && ideasOpen(g) && ![].concat(u.or || []).some((o) => sh['idea.' + o]), null, W.pace ? 'idea' : null);
+  for (const [k, u] of Object.entries(W.ideas)) if (u.or && !sh['idea.' + k] && [].concat(u.or).some((o) => sh['idea.' + o])) seen('idea.' + k, u.name, true, null); // both sides of a choice arrive together
   if (W.feed) seen('feed', W.feed.name, meets(g, W.feed.show), W.feed.found);
   if (W.market) seen('market', W.market.name, meets(g, W.market.show), W.market.found);
   if (W.paths) seen('paths', W.paths.name, meets(g, W.paths.show), W.paths.found);
+  if (pathOpen(g) && g.s.fate !== 'none' && g.r && g.s.t - sh.paths >= (W.paths.wait ?? 40)) { const l = Object.keys(W.paths.ways); takePath(g, W.paths.ways[g.s.fate] ? g.s.fate : l[(g.s.seed || Math.round(sh.paths * 10)) % l.length]); }
   if (W.goal) seen('goal', W.goal.name, meets(g, W.goal.show), W.goal.found);
   if (W.gauge) seen('gauge', W.gauge.name, meets(g, W.gauge.show), W.gauge.found);
   for (const [i, b] of (W.beats || []).entries()) if (!sh['beat.' + i] && meets(g, b.when)) { sh['beat.' + i] = g.s.t || 0.01; log(g, b.text, 'story'); }

@@ -21,7 +21,7 @@ function fromV1(d) {
 export function normal(d) {
   d = obj(d); if (d.v !== 2) d = fromV1(d);
   const out = { v: 2, worlds: {}, runs: {}, ended: {}, amt: [1, 10, 'max'].includes(d.amt) ? d.amt : 1 };
-  for (const [k, v] of Object.entries(obj(d.worlds))) { const w = obj(v); out.worlds[k] = { n: n(w.n), stars: n(w.stars), twists: obj(w.twists), paths: obj(w.paths), earned: n(w.earned), perks: w.tv === TREE ? levels(k, w.perks) : {}, pv: n(w.pv), tv: TREE, ...(n(w.best) > 0 ? { best: w.best } : {}) }; }
+  for (const [k, v] of Object.entries(obj(d.worlds))) { const w = obj(v); out.worlds[k] = { n: n(w.n), stars: n(w.stars), twists: obj(w.twists), paths: obj(w.paths), ...(typeof w.lastPath === 'string' ? { lastPath: w.lastPath } : {}), earned: n(w.earned), perks: w.tv === TREE ? levels(k, w.perks) : {}, pv: n(w.pv), tv: TREE, ...(n(w.best) > 0 ? { best: w.best } : {}) }; }
   for (const [k, v] of Object.entries(obj(d.ended))) out.ended[k] = n(v);
   for (const [k, v] of Object.entries(obj(d.runs))) if (v && typeof v === 'object' && v.a && !v.done) out.runs[k] = { ...v, perks: levels(k, v.perks, true), at: n(v.at) || 1 };
   return out;

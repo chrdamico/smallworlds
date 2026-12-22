@@ -2,6 +2,14 @@
 
 Christian, 22 Dec 2026: no more hourly sessions. Change things only when he gives feedback or asks.
 
+## 22 Dec 2026: polish on the bakery and the train
+Christian: the game should pick the path (forced adaptation, sometimes a choice is ok), discoveries at a reasonable pace, small choices that matter, no flurry and no boredom.
+Paths are drawn (`fate`): one not finished yet, else not the last one. Hint, 45 s, then a sheet with the clock stopped; everything taken away is paid back in full.
+`pace: { thing, idea }`: seconds between two discoveries, so none is lost in a crowd. `node tools/pace.mjs <world>` prints new things per 3 minutes: aim for 1-10, no long zeros. Before: 22 in one block, then nothing.
+Train passengers (`road.riders`): each wants a station and pays with one good. Random stations are now ~15-25% slower on average (were equal).
+Either/or ideas: 6 pairs in the bakery, 7 on the train, one of them per path.
+Fixed: helpers a path had removed were still announced.
+
 ## 22 Dec 2026: paths, and a long world
 Christian: likes a long world (about an hour, not more) and paths like Shark Game's modifiers, in a few worlds only, never forced. His real times match the bots.
 Engine `paths`: a world offers three ways to become another game, optional, one per run, two taps, cannot be undone. `gone` takes things and ideas away (they stop counting as conditions), `give`/`do` add, `meter` is a number to live by (menu balance, or the worst-fed machine). First finish of a path pays 4.

@@ -32,7 +32,7 @@ function save() { const on = g && !g.ended ? g.world.id : null; if (on) { g.s.at
 const app = $('#app'), sheet = $('#sheet');
 function theme(w) { const c = w?.colors || { bg: '#171a2b', card: '#232842', ink: '#f3efe6', dim: '#a3a8c4', accent: '#ffb35c', good: '#8fe0a8', bad: '#ff8f7d' }; for (const [k, v] of Object.entries(c)) document.documentElement.style.setProperty('--' + k, v); $('meta[name=theme-color]').content = c.bg; }
 let toastT; function toast(t) { const n = $('#toast'); n.textContent = t; n.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => n.classList.remove('on'), 1700); }
-function openSheet(node) { sheet.replaceChildren(el('<div></div>')); sheet.firstChild.append(node); sheet.hidden = false; sheet._live = null; }
+function openSheet(node) { sheet.replaceChildren(el('<div></div>')); sheet.firstChild.append(node); sheet.hidden = false; sheet._live = null; sheet._pause = false; }
 function closeSheet() { sheet.hidden = true; sheet.replaceChildren(); sheet._live = null; }
 sheet.addEventListener('click', (e) => { if (e.target === sheet && !sheet._stay) closeSheet(); });
 
@@ -75,7 +75,7 @@ function again(w) { // one world: play, hills or twists, the keepsake tree
   const redo = () => { const y = sheet.firstChild.scrollTop; again(w); sheet.firstChild.scrollTop = y; };
   $('.buy', box).onclick = () => { if (!pay) return; rec.perks[cur] = l + 1; rec.pv = (rec.pv || 0) + 1; save(); hub(); again(w); sheet.firstChild.scrollTop = 1e4; const t = $('.tree', sheet); if (t) t.scrollIntoView({ block: 'center' }); };
   if (spent(w.id, rec.perks)) { const b = el('<button class="wide quiet">Take all of them back and choose again (free)</button>'); b.onclick = () => { rec.perks = {}; rec.pv = (rec.pv || 0) + 1; save(); hub(); again(w); }; box.append(b); }
-  if (rec.best && w.paths) { const h = Object.entries(w.paths.ways).map(([k, p]) => `<p style="margin:4px 0">${p.icon} ${esc(p.name)} ${rec.paths?.[k] ? '<span class="good">✓</span>' : '<span class="dim">not yet, ✦ 4</span>'}</p>`).join(''); $('#tw', n).append(el(`<div><h3 style="margin-top:20px">Paths</h3><p class="dim">You choose one during the game.</p>${h}</div>`)); }
+  if (rec.best && w.paths) { const h = Object.entries(w.paths.ways).map(([k, p]) => `<p style="margin:4px 0">${p.icon} ${esc(p.name)} ${rec.paths?.[k] ? '<span class="good">✓</span>' : '<span class="dim">not yet, ✦ 4</span>'}</p>`).join(''); $('#tw', n).append(el(`<div><h3 style="margin-top:20px">Paths</h3><p class="dim">${Object.keys(rec.paths || {}).length < 3 ? 'The next game takes one you have not finished.' : 'The next game takes a different one from last time.'} You do not get to choose.</p>${h}</div>`)); }
   if (rec.best && !w.rolls) { $('#tw', n).append(el('<h3 style="margin-top:20px">With a twist</h3>'), el('<p class="dim">✦ 5 the first time.</p>')); for (const [k, t] of Object.entries(w.twists || {})) { const b = el(`<button class="wide">${esc(t.name)}${rec.twists?.[k] ? ' ✓' : ''}<br><span class="dim" style="font-weight:400">${esc(t.desc)}</span></button>`); let sure = !run; b.onclick = () => { if (!sure) { sure = true; b.textContent = 'Tap again to drop the game in progress'; return; } start(w.id, false, k); }; $('#tw', n).append(b); } }
   openSheet(n);
 }
@@ -83,11 +83,12 @@ function again(w) { // one world: play, hills or twists, the keepsake tree
 // ---- playing -------------------------------------------------------------------
 function start(id, resume, twist, mods) {
   closeSheet(); const w = byId[id];
+  const P0 = w.paths && Object.keys(w.paths.ways), done = meta.worlds[id]?.paths || {}, todo = P0 && P0.filter((k) => !done[k]), pool = todo?.length ? todo : P0?.filter((k) => k !== meta.worlds[id]?.lastPath);
   const old = resume ? meta.runs[id] : null, lv = old ? old.perks || {} : { ...(meta.worlds[id]?.perks || {}) };
-  g = E.createGame(w, { perks: perkEffects(lv, w), save: old, twist, mods, seed: 1 + Math.floor(Math.random() * 1e9) }); g.s.perks = lv; mapSel = null;
+  g = E.createGame(w, { perks: perkEffects(lv, w), save: old, twist, mods, fate: pool && pool[Math.floor(Math.random() * pool.length)], seed: 1 + Math.floor(Math.random() * 1e9) }); g.s.perks = lv; mapSel = null;
   theme(w); tab = 'crew'; sig = ''; newSeen = {}; if (resume) for (const k in g.s.shown) newSeen[k] = 1;
   app.replaceChildren(el(`<div class="top ${P.updateReady() ? 'fresh' : ''}"><canvas></canvas><button class="corner l" aria-label="Back to all worlds">‹</button><button class="corner r" aria-label="Menu">⋯</button></div>`),
-    el('<button class="ticker" aria-label="Open the story so far"><span></span></button>'), ...(w.road || w.feed ? [el('<div class="road"></div>')] : []), ...(w.market ? [el('<div class="road mk"></div>')] : []), ...(w.paths ? [el('<div class="meter" hidden></div>')] : []), el('<div class="stock"></div>'), el('<div class="list"></div>'),
+    el('<button class="ticker" aria-label="Open the story so far"><span></span></button>'), ...(w.road || w.feed ? [el('<div class="road"></div>')] : []), ...(w.market ? [el('<div class="road mk"></div>')] : []), ...(w.paths || w.road?.riders ? [el('<div class="meter" hidden></div>')] : []), el('<div class="stock"></div>'), el('<div class="list"></div>'),
     el('<div class="foot"><div class="powers"></div><div class="amt"></div><div class="tabs"></div></div>'));
   $('.corner.l').onclick = hub; $('.corner.r').onclick = menu; $('.ticker').onclick = story;
   const cv = $('.top canvas'); let drag = null;
@@ -119,7 +120,7 @@ function hold(b, fn, rate = 7) { // a tap counts when the finger comes up withou
 
 function structure() { // rebuild the list only when something appears, disappears or changes state
   const W = g.world;
-  return tab + (g.s.path || '') + (E.pathOpen(g) ? '?' : '') + '|' + Object.keys(g.s.shown).length + '|' + Object.keys(g.s.up).length + '|' + Object.keys(g.s.goal).length + '|' + Object.keys(W.taps).filter((t) => E.tapShown(g, t)).join() + (tab === 'ring' ? '|' + g.s.ring.map((f) => f.l).join() + E.landsOpen(g).length : '') + (tab === 'ideas' ? '|' + Object.keys(W.ideas).map((i) => E.ideaState(g, i)[0]).join('') : '');
+  return tab + (g.s.path || '') + '|' + Object.keys(g.s.shown).length + '|' + Object.keys(g.s.up).length + '|' + Object.keys(g.s.goal).length + '|' + Object.keys(W.taps).filter((t) => E.tapShown(g, t)).join() + (tab === 'ring' ? '|' + g.s.ring.map((f) => f.l).join() + E.landsOpen(g).length : '') + (tab === 'ideas' ? '|' + Object.keys(W.ideas).map((i) => E.ideaState(g, i)[0]).join('') : '');
 }
 function build() {
   sig = structure(); const W = g.world, list = $('.list'), y = list.scrollTop, same = list._tab === tab; refs = { cards: {}, stock: {}, ideas: {}, goal: {} };
@@ -161,7 +162,7 @@ function listCrew(f) {
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
 function listIdeas(f) {
   const W = g.world, ids = Object.keys(W.ideas).filter((i) => ['open', 'ready'].includes(E.ideaState(g, i))), done = Object.keys(W.ideas).filter((i) => g.s.up[i]);
-  const drawn = new Set(); if (E.pathOpen(g)) pathCards(f);
+  const drawn = new Set();
   for (const id of ids) {
     if (drawn.has(id)) continue; drawn.add(id); f.append(idea(id));
     const o = !g.m.bothWays && [].concat(W.ideas[id].or || []).find((x) => ids.includes(x) && !drawn.has(x)); if (o) { f.append(el('<div class="or">or, you can only pick one</div>')); drawn.add(o); f.append(idea(o)); f.append(el('<div style="height:8px"></div>')); }
@@ -169,9 +170,10 @@ function listIdeas(f) {
   if (!ids.length) f.append(el('<div class="empty">Nothing new right now. Something you have not tried yet may help.</div>'));
   if (done.length) { f.append(el(`<h2>Known (${done.length})</h2>`)); for (const id of done.reverse()) f.append(el(`<div class="dim" style="padding:4px 6px;font-size:14px">${esc(W.ideas[id].name)}: ${esc(W.ideas[id].fx || '')}</div>`)); }
 }
-function pathCards(f) { // a world may offer to become another game
-  const P = g.world.paths, done = meta.worlds[g.world.id]?.paths || {}; f.append(el(`<div class="paths"><b>${esc(P.name)}</b><p>Pick one path for the rest of this game, or none. There is no hurry.</p></div>`));
-  for (const [id, w] of Object.entries(P.ways)) { const c = el(`<button class="card pathc"><span class="nm">${w.icon} ${esc(w.name)}${done[id] ? ' <small class="good">✓ finished once</small>' : ''}</span><span class="fx">${esc(w.desc)}</span><span class="fx bad">${esc(w.lose)}</span><span class="go">Take this path</span></button>`); let sure = false; c.onclick = () => { if (!sure) { sure = true; $('.go', c).textContent = 'Tap again. This cannot be undone in this game'; c.classList.add('sure'); return; } if (E.takePath(g, id)) { tab = 'crew'; build(); refresh(); save(); toast(w.name); } }; f.append(c); }
+function pathSheet() { // the world has become another game: say what changed, once, with the clock stopped
+  g.s.pathSeen = 1; const w = g.world.paths.ways[g.s.path], back = Object.entries(g.s.pathGot || {}).filter(([, n]) => n >= 1), had = !!(w.gone || []).length;
+  const n = el(`<div class="fate"><div class="big">${w.icon}</div><h3>${esc(w.name)}</h3><p class="after">${esc(w.after)}</p><p><b class="good">New</b> ${esc(w.desc)}</p><p><b class="bad">But</b> ${esc(w.lose)}</p>${back.length ? `<p class="dim num">Paid back: ${back.map(([k, n]) => `${num(n)}${icon(k)}`).join(' ')}</p>` : ''}<button class="wide main">${had ? 'All right then' : 'All aboard'}</button></div>`);
+  $('button', n).onclick = closeSheet; tab = 'crew'; build(); refresh(); save(); openSheet(n); sheet._pause = true;
 }
 function idea(id) {
   const u = g.world.ideas[id], c = el(`<div class="card idea"><div><span class="nm">${esc(u.name)}</span><p>${esc(u.desc)}</p><div class="gain">${esc(u.fx || '')}</div></div><button class="buy"><strong></strong><span class="cs" style="display:contents"></span><i class="bar"></i></button></div>`), b = $('.buy', c);
@@ -190,11 +192,11 @@ function mapText() {
   return `<p><b>${nm(k)}</b>${net < -0.005 ? ` · empty in ${time(E.have(g, k) / -net)}` : ''}</p>${out ? `<p>From and to: ${out}</p>` : ''}${own ? `<p>Their work: ${own} /s</p>` : ''}${buys ? `<p class="dim">Also pays for ${buys}</p>` : ''}<p class="dim">Tap it again for more.</p>`;
 }
 function roadRow() { // the choice of what comes next
-  const r = g.s.road, key = [r.i, r.pick, r.next, Object.keys(g.s.shown).length, Object.keys(g.s.up).length].join(); if (refs.roadKey === key) return; refs.roadKey = key;
+  const r = g.s.road, off = (k) => (r.on || []).filter((x) => x.to === k), key = [r.i, r.pick, r.next, Object.keys(g.s.shown).length, Object.keys(g.s.up).length].join(); if (refs.roadKey === key) return; refs.roadKey = key;
   const box = $('.road'); box.replaceChildren(el('<span>Next</span>'));
   for (const id of r.next) {
     const p = E.place(g, id), o = g.m.night[id], best = {}; for (const k in g.world.things) if (vis(k) && T(k).make) { const x = o?.[k] ?? p.work[k]; if (x > 1.2) for (const q in T(k).make) best[q] = Math.max(best[q] || 0, x); }
-    const b = el(`<button class="${(r.pick || r.next[0]) === id ? 'on' : ''}"><b>${p.icon} ${esc(p.name)}</b><small class="num">${Object.entries(best).sort((a, b) => b[1] - a[1]).slice(0, 2).map(([q, x]) => `${icon(q)}×${Math.round(x * 10) / 10}`).join(' ') || (p.work.crew ? `all ×${Math.round(p.work.crew * 10) / 10}` : esc(p.good))}</small>${p.wants ? ((b) => (b ? `<small class="num">buys ${b}</small>` : ''))(Object.entries(p.wants).filter(([q, x]) => vis(q) && x >= 1.5).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([q]) => icon(q)).join('')) : ''}<small class="md">${p.mood ? p.mood.icon + ' ' + p.mood.name : ''}</small></button>`); b.onclick = () => { E.steer(g, id); refresh(); }; box.append(b);
+    const b = el(`<button class="${(r.pick || r.next[0]) === id ? 'on' : ''}"><b>${p.icon} ${esc(p.name)}</b><small class="num">${Object.entries(best).sort((a, b) => b[1] - a[1]).slice(0, 2).map(([q, x]) => `${icon(q)}×${Math.round(x * 10) / 10}`).join(' ') || (p.work.crew ? `all ×${Math.round(p.work.crew * 10) / 10}` : esc(p.good))}</small>${p.wants ? ((b) => (b ? `<small class="num">buys ${b}</small>` : ''))(Object.entries(p.wants).filter(([q, x]) => vis(q) && x >= 1.5).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([q]) => icon(q)).join('')) : ''}<small class="md">${off(id).map((x) => `<em class="good">${g.world.road.riders.who[x.w].icon} +${num(E.fare(g, x))}${icon(x.k)}</em>`).join(' ')} ${p.mood ? p.mood.icon + (off(id).length ? '' : ' ' + p.mood.name) : ''}</small></button>`); b.onclick = () => { E.steer(g, id); refresh(); }; box.append(b);
   }
 }
 function marketRow() { // the shop window: tap what should be sold
@@ -251,10 +253,11 @@ function refresh() {
   for (const b of document.querySelectorAll('.powers button')) { const p = E.powerOf(g, b._p), w8 = E.powerWait(g, b._p), on = (g.s.buff?.id === b._p && g.s.t < g.s.buff.until) || (p.free && g.s.free); b.classList.toggle('no', w8 > 0 && !on); b.classList.toggle('live', !!on); setT(b.lastChild, `${p.icon} ${on ? (p.free ? 'Next one is free' : Math.ceil(g.s.buff.until - g.s.t) + 's') : w8 > 0 ? time(w8) : p.name}`); b.firstChild.style.width = 100 * (1 - w8 / p.cool) + '%'; }
   $('.top').classList.toggle('rush', E.rushMul(g) > 1);
   if (W.road) roadRow(); if (W.feed) feedRow(); if (W.market) marketRow(); if (W.ring) { badge('ring', g.s.ring.filter((f) => !f.l).length); if (tab === 'ring') ringLive(); }
-  if (W.paths) { const M = E.meter(g), box = $('.meter'); box.hidden = !M; if (M) { box.classList.toggle('low', M.v < 0.6); setH(box, `<b>${esc(M.M.name)}</b> ${M.M.now && M.M.menu ? M.M.now.map(([k, v]) => `<span class="num ${v < 0.6 ? 'bad' : ''}">${icon(k)} ${Math.round(v * 100)}%</span>`).join('') : `<span class="num">${Math.round(M.v * 100)}% fed</span>${M.low ? `<span class="bad">${icon(M.low)} needs more</span>` : ''}`}<em class="num">${esc(W.kinds[M.M.to])} ×${num(M.x, true)}</em>`); } }
+  if (W.road?.riders) { const l = g.s.road.on || [], box = $('.meter'); box.hidden = !(g.s.road.fares || l.length); setH(box, `<b>Riding</b> ${l.map((x) => `<span class="num">${W.road.riders.who[x.w].icon}→${W.road.places[x.to].icon} <small class="good">${num(E.fare(g, x))}${icon(x.k)}</small></span>`).join('') || '<span class="dim">nobody</span>'}`); }
+  else if (W.paths) { const M = E.meter(g), box = $('.meter'); box.hidden = !M; if (M) { box.classList.toggle('low', M.v < 0.6); setH(box, `<b>${esc(M.M.name)}</b> ${M.M.now && M.M.menu ? M.M.now.map(([k, v]) => `<span class="num ${v < 0.6 ? 'bad' : ''}">${icon(k)} ${Math.round(v * 100)}%</span>`).join('') : `<span class="num">${Math.round(M.v * 100)}% fed</span>${M.low ? `<span class="bad">${icon(M.low)} needs more</span>` : ''}`}<em class="num">${esc(W.kinds[M.M.to])} ×${num(M.x, true)}</em>`); } }
   if (tab === 'map') setH(refs.map.cap, mapText());
   const last = g.s.log[g.s.log.length - 1]; if (last) setT($('.ticker span'), last.text);
-  const ready = Object.keys(W.ideas).filter((i) => E.ideaState(g, i) === 'ready').length + (E.pathOpen(g) ? 1 : 0); badge('ideas', ready);
+  const ready = Object.keys(W.ideas).filter((i) => E.ideaState(g, i) === 'ready').length ; badge('ideas', ready);
   if (E.shown(g, 'goal')) badge('goal', Object.keys(W.goal.needs).filter((r) => !g.s.goal[r] && E.have(g, r) >= E.goalNeed(g, r)).length);
   if (tab === 'crew') for (const [k, R] of Object.entries(refs.cards)) {
     const th = T(k), have = E.have(g, k); let fx = per(k);
@@ -311,7 +314,7 @@ function finish() {
   const w = g.world, t = g.s.t, rec = (meta.worlds[w.id] ||= S.blank()), tw = g.s.twist; let gain = 0; const why = [];
   const give = (n, s) => { gain += n; why.push(`<tr><td>${s}</td><td>✦ ${n}</td></tr>`); };
   const base = w.minutes >= 50 ? 8 : 5; give(base, rec.n ? 'Finished again' : 'First time');
-  if (g.s.path && !(rec.paths ||= {})[g.s.path]) { rec.paths[g.s.path] = 1; give(4, w.paths.ways[g.s.path].name); }
+  if (g.s.path) rec.lastPath = g.s.path; if (g.s.path && !(rec.paths ||= {})[g.s.path]) { rec.paths[g.s.path] = 1; give(4, w.paths.ways[g.s.path].name); }
   const hard = E.hardness(w, g.s.mods); if (hard) give(hard * 2, 'A hard ' + w.rolls.name);
   rec.n++; const st = 1 + (t <= w.pars[0] * 60) + (t <= w.pars[1] * 60);
   if (tw && !rec.twists[tw]) { rec.twists[tw] = 1; give(5, w.twists[tw].name); }
@@ -351,9 +354,10 @@ function appSheet() {
 let prev = performance.now(), acc = 0, ui = 0, sv = 0;
 function frame(now) {
   requestAnimationFrame(frame); const dt = Math.min(0.5, (now - prev) / 1000); prev = now;
-  if (!g || document.hidden || g.ended) return;
+  if (!g || document.hidden || g.ended || (sheet._pause && !sheet.hidden)) return;
   acc += dt * (window.__speed || 1); while (acc >= 0.1) { E.step(g, 0.1); acc -= 0.1; }
-  g.events.length = 0;
+  for (const e of g.events) if (e.type === 'fare') toast(`${W0().road.riders.who[e.w].icon} leaves you ${num(e.n)} ${T(e.k).name}`); g.events.length = 0;
+  if (g.s.pathGot && !g.s.pathSeen && sheet.hidden) pathSheet();
   if (now - ui > 160) { ui = now; refresh(); } paint($('.top canvas'), g, now, safeTop()); if (tab === 'map' && refs.map) paintMap(refs.map.cv, g, now, mapSel);
   if (now - sv > 5000) { sv = now; save(); }
   if (g.s.done) finish();
