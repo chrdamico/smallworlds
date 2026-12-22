@@ -67,7 +67,7 @@ function shaft(c, w, h, g, now, top) {
   const nx = x0 + Math.min(1, v / max) * ww; c.fillStyle = '#fff'; c.beginPath(); c.moveTo(nx, y + 9); c.lineTo(nx - 5, y + 18); c.lineTo(nx + 5, y + 18); c.fill();
   c.font = '600 12px ui-rounded, system-ui, sans-serif'; c.fillText(v < lo ? 'Too cold' : v > hi ? 'Too hot' : 'Just right', x0 + ww / 2, top + 25); c.fillStyle = '#ddd'; c.fillText(`work ×${E.gaugeMul(g).toFixed(2)}`, x0 + ww / 2, top + 67 - 2);
 }
-const LAND = { meadow: [[126, 190, 240], [98, 158, 84]], forest: [[96, 146, 150], [40, 92, 66]], market: [[226, 150, 120], [150, 104, 84]], hills: [[150, 160, 196], [112, 112, 124]], coast: [[140, 212, 228], [226, 206, 152]], bones: [[70, 56, 104], [148, 132, 126]] };
+const LAND = { meadow: [[126, 190, 240], [98, 158, 84]], forest: [[96, 146, 150], [40, 92, 66]], market: [[226, 150, 120], [150, 104, 84]], hills: [[150, 160, 196], [112, 112, 124]], coast: [[140, 212, 228], [226, 206, 152]], bones: [[70, 56, 104], [148, 132, 126]], town: [[232, 168, 128], [128, 140, 92]] };
 let seenAt = null, was = null, since = 0;
 function road(c, w, h, g, now, top) {
   const ph = E.phase(g); if (seenAt !== ph.id) { was = seenAt || ph.id; seenAt = ph.id; since = now; }
@@ -75,7 +75,7 @@ function road(c, w, h, g, now, top) {
   const gr = c.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, rgb(mix(skyC, [20, 16, 40], 0.45))); gr.addColorStop(1, rgb(skyC)); c.fillStyle = gr; c.fillRect(0, 0, w, h);
   const ridge = (sp, y, amp, col) => { c.fillStyle = rgb(col); c.beginPath(); c.moveTo(0, h); for (let x = 0; x <= w; x += 8) { const u = (x + go * sp) / 60; c.lineTo(x, y + Math.sin(u) * amp + Math.sin(u * 2.3) * amp * 0.4); } c.lineTo(w, h); c.fill(); };
   ridge(0.5, h - 30, ph.id === 'hills' ? 17 : 6, mix(land, skyC, 0.55));
-  const prop = { meadow: '🌼', forest: '🌲', market: '⛺', hills: '🪨', coast: '🌴', bones: '🐚' }[ph.id]; c.textAlign = 'center'; c.globalAlpha = t;
+  const prop = { meadow: '🌼', forest: '🌲', market: '⛺', hills: '🪨', coast: '🌴', bones: '🐚', town: '🏡' }[ph.id]; c.textAlign = 'center'; c.globalAlpha = t;
   for (let i = 0; i < 9; i++) { const span = w + 80, x = ((((hash(i + 3) * span - go * 1.6) % span) + span) % span) - 40; c.font = `${(ph.id === 'meadow' ? 10 : 18) + hash(i) * 10}px system-ui`; c.fillText(prop, x, h - 13 + hash(i + 7) * 3); }
   c.globalAlpha = 1; ridge(2, h - 11, 1.5, land);
   // the tortoise and its town

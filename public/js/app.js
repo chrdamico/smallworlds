@@ -160,7 +160,7 @@ function roadRow() { // the choice of what comes next
   const box = $('.road'); box.replaceChildren(el('<span>Next</span>'));
   for (const id of r.next) {
     const p = E.place(g, id), o = g.m.night[id], best = {}; for (const k in g.world.things) if (vis(k) && T(k).make) { const x = o?.[k] ?? p.work[k]; if (x > 1.2) for (const q in T(k).make) best[q] = Math.max(best[q] || 0, x); }
-    const b = el(`<button class="${(r.pick || r.next[0]) === id ? 'on' : ''}"><b>${p.icon} ${esc(p.name)}</b><small class="num">${Object.entries(best).sort((a, b) => b[1] - a[1]).slice(0, 2).map(([q, x]) => `${icon(q)}×${Math.round(x * 10) / 10}`).join(' ') || esc(p.good)}</small><small class="md">${p.mood ? p.mood.icon + ' ' + p.mood.name : ''}</small></button>`); b.onclick = () => { E.steer(g, id); refresh(); }; box.append(b);
+    const b = el(`<button class="${(r.pick || r.next[0]) === id ? 'on' : ''}"><b>${p.icon} ${esc(p.name)}</b><small class="num">${Object.entries(best).sort((a, b) => b[1] - a[1]).slice(0, 2).map(([q, x]) => `${icon(q)}×${Math.round(x * 10) / 10}`).join(' ') || (p.work.crew ? `all ×${Math.round(p.work.crew * 10) / 10}` : esc(p.good))}</small><small class="md">${p.mood ? p.mood.icon + ' ' + p.mood.name : ''}</small></button>`); b.onclick = () => { E.steer(g, id); refresh(); }; box.append(b);
   }
 }
 function listGoal(f) {

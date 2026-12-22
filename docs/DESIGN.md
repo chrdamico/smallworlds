@@ -19,7 +19,7 @@ Linear prices (buying in bulk stays fun), promotions that use up a helper, breed
 - Under the Hill: random play sometimes needs over 90 minutes.
 - Mother Dough: flour is never scarce after two minutes, so it is not a decision.
 - Under the Hill: one of each building is often enough for the bots.
-- The Walking Town: bot runs vary a lot (planner 23-25 min, but one expert run took 40), and stretches of up to ~5 min bring nothing new near the end.
+- The Walking Town: bot runs vary a lot (some take 35-40 min): the greedy bots spend every berry and stall in the middle. Not known if people do the same.
 - Bots measure pacing, not fun. Fun needs Christian's feedback.
 
 ## Learned

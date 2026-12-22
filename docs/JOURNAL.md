@@ -1,5 +1,9 @@
 # Journal (newest first)
 
+## 22 Dec 2026: the Other Town
+The Walking Town had no new ideas after minute 13 of 24. New last chapter: a second walking town (a 7th place where everyone works well), rope bridges, 7 ideas with one either/or, two story lines. Final needs x3.
+Longest stretch with nothing new for the planner: 290 s before, see `npm run play` for now (~2 min).
+
 ## 22 Dec 2026: The Walking Town, keepsakes per world, the map
 First feedback: feels great, wants prestige per world, more rules like day/night, a picture for worlds that get big.
 New world `tortoise` (engine: `road`, places + moods, the player picks the next stop). Keepsakes and sparks are per world, two special ones each; v1 saves are converted (`store.js`), bought keepsakes refunded, runs in progress keep theirs.
