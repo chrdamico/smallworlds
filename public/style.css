@@ -89,3 +89,12 @@ textarea { width: 100%; min-height: 110px; border-radius: 12px; border: 1px soli
 .fate { text-align: center; } .fate .big { font-size: 64px; animation: drop .5s cubic-bezier(.2,1.6,.4,1) both; } .fate h3 { font-size: 26px; margin: 4px 0; } .fate .after { font-style: italic; color: var(--dim); } .fate p:not(.after) { text-align: left; line-height: 1.4; margin: 10px 2px; } .fate b { margin-right: 6px; }
 @keyframes drop { from { transform: translateY(-30px) scale(.4); opacity: 0; } } .meter small { font-size: 12px; }
 .mk > span { font-size: 11px; } .mk button { min-height: 44px; padding: 3px 2px; } .road + .mk button b, .road + .mk button .num { display: inline; } .road + .mk button .num { margin-left: 4px; } .road + .mk { padding-top: 0; }
+/* a full screen: many goods, many stations, small phones */
+.stock.many { grid-template-columns: repeat(4, minmax(0, 1fr)); padding: 4px 8px; } .stock.many button { min-height: 36px; grid-template-columns: 20px 1fr; padding: 1px 2px; } .stock.many b { font-size: 14.5px; white-space: nowrap; letter-spacing: -.2px; }
+.stock.many button.sp { grid-column: span 2; }
+.road.wide { overflow-x: auto; scrollbar-width: none; } .road.wide::-webkit-scrollbar { display: none; } .road.wide button { flex: 1 0 104px; }
+.road b { overflow: hidden; text-overflow: ellipsis; } .mk.full { gap: 4px; padding-left: 6px; padding-right: 6px; } .mk.full > span { display: none; } .road.mk.full button b, .road.mk.full button .num { display: inline; font-size: 11.5px; margin: 0; letter-spacing: -.3px; } .mk.full .md { font-size: 11px; }
+@media (max-height: 700px) { .top canvas { height: calc(80px + env(safe-area-inset-top)); } .ticker, .ticker:has(+ .road) { min-height: 0; padding: 5px 14px; } .ticker span { -webkit-line-clamp: 1; } .stock button { min-height: 34px; } .road button { min-height: 50px; } .mk button { min-height: 40px; } }
+.road .md.num { letter-spacing: -.2px; font-size: 11px; }
+.meter { white-space: nowrap; } .meter .num { font-size: 13px; }
+@media (max-width: 379px) { .meter { gap: 7px; padding: 6px 10px; } .meter .num, .meter em { font-size: 12px; } }

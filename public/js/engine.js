@@ -313,7 +313,8 @@ export function rates(g) {
   for (const k in T) {
     const th = T[k]; let f = 1;
     for (const r in th.eat || {}) f = Math.min(f, ok[r] ?? 1);
-    for (const r in th.grow?.eats || {}) f = Math.min(f, ok[r] ?? 1);
+    // one living thing eating another always gets a little, also below the line: else it starves for good and nobody sees why
+    for (const r in th.grow?.eats || {}) { let o = ok[r] ?? 1; if (T[r].grow && o < 1) { const n = foodPer(g, k, r) * growth(g, k); if (n > 0) o = Math.max(o, Math.min(1, (have(g, r) * 0.004 * tempo(g)) / n)); } f = Math.min(f, o); }
     thr[k] = f;
   }
   for (const k in T) {

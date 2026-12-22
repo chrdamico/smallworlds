@@ -159,7 +159,7 @@ function crewRandom(g, R) {
   for (let i = 0; i < 3; i++) E.assign(g, pick(), Math.ceil(E.have(g, pool) / 2));
 }
 
-export function play(world, styleName, { seed = 1, maxMin = 90, perks = [], twist = null, mods = [], over = {}, trace = null } = {}) {
+export function play(world, styleName, { seed = 1, maxMin = 90, perks = [], twist = null, mods = [], over = {}, trace = null, watch = null } = {}) {
   const st = { ...STYLES[styleName], ...over }, R = rng(seed), g = E.createGame(world, { perks, twist, mods, seed, fate: over.path || (world.paths && Object.keys(world.paths.ways)[seed % Object.keys(world.paths.ways).length]) });
   const log = { buys: [], reveals: [], ideas: [], options: [], bought: {}, starved: 0 };
   const dt = 0.25; let nextAct = 0, nextPlan = 0, tapAcc = 0, idle = 0, nextOpt = 5;
@@ -181,6 +181,7 @@ export function play(world, styleName, { seed = 1, maxMin = 90, perks = [], twis
     if (world.road && E.phase(g).left < 4) pickRoad(g, st, R);
     if (t >= nextOpt) { nextOpt = t + 5; const c = visible(g).filter((k) => world.things[k].buy && E.maxBuy(g, k) > 0).length + Object.keys(world.ideas).filter((i) => E.ideaState(g, i) === 'ready').length; log.options.push([t, c]); }
     if (t >= nextAct) { nextAct = t + st.act * (0.7 + 0.6 * R()); act(g, st, R, log); }
+    if (watch && Math.floor(t / 30) !== Math.floor((t - dt) / 30)) watch(g);
     if (trace && Math.floor(t / trace) !== Math.floor((t - dt) / trace)) console.log(`${(t / 60).toFixed(1)}m`, Object.keys(world.things).filter((k) => E.have(g, k) > 0).map((k) => `${k}:${E.fmt ? '' : ''}${short(E.have(g, k))}${Math.abs(g.r.net[k] || 0) > 0.01 ? '(' + short(g.r.net[k]) + ')' : ''}`).join(' '), world.gauge ? 'W' + (g.s.gauge.v ?? 1).toFixed(2) : '');
     for (const e of g.events) {
       if (e.type === 'reveal') log.reveals.push([t, e.key]);

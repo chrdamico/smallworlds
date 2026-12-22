@@ -2,6 +2,11 @@
 
 Christian, 22 Dec 2026: no more hourly sessions. Change things only when he gives feedback or asks.
 
+## 22 Dec 2026: second polish, looking at late games
+`node tools/late.mjs <world> "24,45" 360 640 [tab]`: bots play to that minute on every path, the real page opens the save; fails if text is cut off or the list is under 170 px. Always run it: the train had 22 px left on a small phone at minute 45, early pictures never showed it.
+Seven or more goods: 4 columns without names. Passengers ride in the picture, fares float up there. More than 3 stations: the row slides.
+Sour starved for good when dough sank under the line (74 and 155 minute games): one living thing eating another always gets a trickle. Cafe menu was impossible (34% for the planner), now 69%, and the weak one changes. Goods chosen but gone say 'none left'.
+
 ## 22 Dec 2026: polish on the bakery and the train
 Christian: the game should pick the path (forced adaptation, sometimes a choice is ok), discoveries at a reasonable pace, small choices that matter, no flurry and no boredom.
 Paths are drawn (`fate`): one not finished yet, else not the last one. Hint, 45 s, then a sheet with the clock stopped; everything taken away is paid back in full.

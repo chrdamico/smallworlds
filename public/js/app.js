@@ -3,7 +3,7 @@ import { WORLDS, byId } from './worlds/index.js';
 import { perksOf, perkEffects, branchesOf, canTake, spent } from './perks.js';
 import { paintMap, hit, held, graph } from './map.js';
 import { num, signed, time } from './fmt.js';
-import { paint, bowls, bowlRect } from './strips.js';
+import { paint, bowls, bowlRect, pops } from './strips.js';
 import { VERSION } from './version.js';
 import * as S from './store.js';
 import * as P from './pwa.js';
@@ -88,7 +88,7 @@ function start(id, resume, twist, mods) {
   g = E.createGame(w, { perks: perkEffects(lv, w), save: old, twist, mods, fate: pool && pool[Math.floor(Math.random() * pool.length)], seed: 1 + Math.floor(Math.random() * 1e9) }); g.s.perks = lv; mapSel = null;
   theme(w); tab = 'crew'; sig = ''; newSeen = {}; if (resume) for (const k in g.s.shown) newSeen[k] = 1;
   app.replaceChildren(el(`<div class="top ${P.updateReady() ? 'fresh' : ''}"><canvas></canvas><button class="corner l" aria-label="Back to all worlds">‹</button><button class="corner r" aria-label="Menu">⋯</button></div>`),
-    el('<button class="ticker" aria-label="Open the story so far"><span></span></button>'), ...(w.road || w.feed ? [el('<div class="road"></div>')] : []), ...(w.market ? [el('<div class="road mk"></div>')] : []), ...(w.paths || w.road?.riders ? [el('<div class="meter" hidden></div>')] : []), el('<div class="stock"></div>'), el('<div class="list"></div>'),
+    el('<button class="ticker" aria-label="Open the story so far"><span></span></button>'), ...(w.road || w.feed ? [el('<div class="road"></div>')] : []), ...(w.market ? [el('<div class="road mk"></div>')] : []), ...(w.paths ? [el('<div class="meter" hidden></div>')] : []), el('<div class="stock"></div>'), el('<div class="list"></div>'),
     el('<div class="foot"><div class="powers"></div><div class="amt"></div><div class="tabs"></div></div>'));
   $('.corner.l').onclick = hub; $('.corner.r').onclick = menu; $('.ticker').onclick = story;
   const cv = $('.top canvas'); let drag = null;
@@ -127,7 +127,7 @@ function build() {
   // stores
   const stock = $('.stock'); stock.replaceChildren();
   for (const k in W.things) if (T(k).kind === 'stuff' && vis(k)) { const b = el(`<button><i>${T(k).icon}</i><b class="num"></b><small></small></button>`); b.onclick = () => about(k); stock.append(b); refs.stock[k] = { b, n: $('b', b), s: $('small', b) }; }
-  if (W.space && vis(Object.keys(W.space.per)[0])) { const b = el(`<button><i>${W.space.icon}</i><b class="num"></b><small></small></button>`); b.onclick = () => about(Object.keys(W.space.per)[0]); stock.append(b); refs.space = { b, n: $('b', b), s: $('small', b) }; }
+  if (W.space && vis(Object.keys(W.space.per)[0])) { const b = el(`<button class="sp"><i>${W.space.icon}</i><b class="num"></b><small></small></button>`); b.onclick = () => about(Object.keys(W.space.per)[0]); stock.append(b); refs.space = { b, n: $('b', b), s: $('small', b) }; }
   // tabs
   const crewName = W.crewTab, tabs = $('.tabs'); tabs.replaceChildren();
   const mk = (id, name) => { const b = el(`<button class="${tab === id ? 'on' : ''}">${esc(name)}<span class="badge" hidden></span></button>`); b.onclick = () => { tab = id; build(); refresh(); }; tabs.append(b); refs['tab_' + id] = $('.badge', b); };
@@ -167,7 +167,7 @@ function listIdeas(f) {
     if (drawn.has(id)) continue; drawn.add(id); f.append(idea(id));
     const o = !g.m.bothWays && [].concat(W.ideas[id].or || []).find((x) => ids.includes(x) && !drawn.has(x)); if (o) { f.append(el('<div class="or">or, you can only pick one</div>')); drawn.add(o); f.append(idea(o)); f.append(el('<div style="height:8px"></div>')); }
   }
-  if (!ids.length) f.append(el('<div class="empty">Nothing new right now. Something you have not tried yet may help.</div>'));
+  if (!ids.length) { const all = Object.keys(W.ideas).every((i) => g.s.up[i] || E.gone(g, i) || E.ideaState(g, i) === 'closed' || (W.ideas[i].show?.path && !W.ideas[i].show.path.includes(g.s.path)) || (W.ideas[i].show?.flag && !g.m.flag[W.ideas[i].show.flag[0]])); f.append(el(`<div class="empty">${all ? `That was all of it. You know everything there is to know here.${E.shown(g, 'goal') ? ` What is left is: ${esc(W.goal.name)}.` : ''}` : 'Nothing new right now. Something you have not tried yet may help.'}</div>`)); }
   if (done.length) { f.append(el(`<h2>Known (${done.length})</h2>`)); for (const id of done.reverse()) f.append(el(`<div class="dim" style="padding:4px 6px;font-size:14px">${esc(W.ideas[id].name)}: ${esc(W.ideas[id].fx || '')}</div>`)); }
 }
 function pathSheet() { // the world has become another game: say what changed, once, with the clock stopped
@@ -193,18 +193,19 @@ function mapText() {
 }
 function roadRow() { // the choice of what comes next
   const r = g.s.road, off = (k) => (r.on || []).filter((x) => x.to === k), key = [r.i, r.pick, r.next, Object.keys(g.s.shown).length, Object.keys(g.s.up).length].join(); if (refs.roadKey === key) return; refs.roadKey = key;
-  const box = $('.road'); box.replaceChildren(el('<span>Next</span>'));
+  const box = $('.road'); box.replaceChildren(el('<span>Next</span>')); box.classList.toggle('wide', r.next.length > 3); box.scrollLeft = 0;
   for (const id of r.next) {
     const p = E.place(g, id), o = g.m.night[id], best = {}; for (const k in g.world.things) if (vis(k) && T(k).make) { const x = o?.[k] ?? p.work[k]; if (x > 1.2) for (const q in T(k).make) best[q] = Math.max(best[q] || 0, x); }
     const b = el(`<button class="${(r.pick || r.next[0]) === id ? 'on' : ''}"><b>${p.icon} ${esc(p.name)}</b><small class="num">${Object.entries(best).sort((a, b) => b[1] - a[1]).slice(0, 2).map(([q, x]) => `${icon(q)}×${Math.round(x * 10) / 10}`).join(' ') || (p.work.crew ? `all ×${Math.round(p.work.crew * 10) / 10}` : esc(p.good))}</small>${p.wants ? ((b) => (b ? `<small class="num">buys ${b}</small>` : ''))(Object.entries(p.wants).filter(([q, x]) => vis(q) && x >= 1.5).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([q]) => icon(q)).join('')) : ''}<small class="md">${off(id).map((x) => `<em class="good">${g.world.road.riders.who[x.w].icon} +${num(E.fare(g, x))}${icon(x.k)}</em>`).join(' ')} ${p.mood ? p.mood.icon + (off(id).length ? '' : ' ' + p.mood.name) : ''}</small></button>`); b.onclick = () => { E.steer(g, id); refresh(); }; box.append(b);
   }
 }
+const soldOut = (k) => E.inWindow(g).includes(k) && (g.r.sold?.[k]?.f ?? 1) < 0.1; // chosen, but there is nothing to sell
 function marketRow() { // the shop window: tap what should be sold
   const box = $('.mk'), open = E.marketOpen(g); box.hidden = !open; if (!open) return; const ks = E.goodsOpen(g), key = ks.join();
   if (refs.mkKey !== key) { refs.mkKey = key; refs.mk = {}; box.replaceChildren(el(`<span>${esc(g.world.market.name)}</span>`)); for (const k of ks) { const b = el(`<button aria-label="Sell ${esc(T(k).name)}"><b>${T(k).icon}</b><small class="num"></small><small class="md"></small></button>`); b.onclick = () => { if (E.inWindow(g).includes(k)) { E.takeOut(g, k); toast(`${cap(T(k).name)} stays on the shelf now`); } else E.putInWindow(g, k); refresh(); }; box.append(b); refs.mk[k] = b; } }
-  const on = E.inWindow(g);
-  if (W0().road) { for (const k of ks) { const b = refs.mk[k], x = g.s.mk.p[k] ?? 1, w = E.wantAt(g, k); b.classList.toggle('on', on.includes(k)); setH($('.num', b), `${num(E.priceOf(g, k), true)}`); setH($('.md', b), `<em class="${w >= 2.4 ? 'good' : w < 1 || x < 0.55 ? 'bad' : ''}">${w >= 2.4 ? 'loved' : w < 1 ? 'dull' : x < 0.55 ? 'cheap' : 'wanted'}</em>`); } return; }
-  for (const k of ks) { const b = refs.mk[k], x = g.s.mk.p[k] ?? 1, w = E.wish(g, k); b.classList.toggle('on', on.includes(k)); setH($('.num', b), `${num(E.priceOf(g, k), true)}${icon(g.world.market.coin)}`); setH($('.md', b), w.mood === 'longing' ? '<em class="good">longing!</em>' : `<em class="${x < 0.6 ? 'bad' : ''}">${x < 0.6 ? 'cheap' : x > 1.25 ? 'high' : w.mood === 'bored' ? 'nobody cares' : 'fair'}</em>`.replace('nobody cares', 'bored')); }
+  const on = E.inWindow(g); box.classList.toggle('full', ks.length > 4);
+  if (W0().road) { for (const k of ks) { const b = refs.mk[k], x = g.s.mk.p[k] ?? 1, w = E.wantAt(g, k); b.classList.toggle('on', on.includes(k)); setH($('.num', b), `${num(E.priceOf(g, k), true)}`); setH($('.md', b), soldOut(k) ? '<em class="bad">none left</em>' : `<em class="${w >= 2.4 ? 'good' : w < 1 || x < 0.55 ? 'bad' : ''}">${w >= 2.4 ? 'loved' : w < 1 ? 'dull' : x < 0.55 ? 'cheap' : 'wanted'}</em>`); } return; }
+  for (const k of ks) { const b = refs.mk[k], x = g.s.mk.p[k] ?? 1, w = E.wish(g, k); b.classList.toggle('on', on.includes(k)); setH($('.num', b), `${num(E.priceOf(g, k), true)}${icon(g.world.market.coin)}`); setH($('.md', b), soldOut(k) ? '<em class="bad">none left</em>' : w.mood === 'longing' ? '<em class="good">longing!</em>' : `<em class="${x < 0.6 ? 'bad' : ''}">${x < 0.6 ? 'cheap' : x > 1.25 ? 'high' : w.mood === 'bored' ? 'nobody cares' : 'fair'}</em>`.replace('nobody cares', 'bored')); }
 }
 // the planet: fields in a circle. Tap a field, then what should grow there
 let ringSel = 0;
@@ -227,7 +228,7 @@ function feedRow() {
   const F = g.world.feed, box = $('.road'), open = E.feedOpen(g); box.hidden = !open; if (!open) return;
   const ways = E.feedWays(g), key = ways.join(); if (refs.feedKey !== key) { refs.feedKey = key; refs.feed = {}; box.replaceChildren(el(`<span>${esc(F.name)}</span>`)); for (const w of ways) { const W = F.ways[w], b = el(`<button><b>${W.icon} ${esc(W.name)}</b><small>grows ×${W.grow}</small><small class="md num"></small></button>`); b.onclick = () => { E.setFeed(g, w); refresh(); }; box.append(b); refs.feed[w] = b; } }
   const have = E.have(g, F.food), prod = g.r.prod[F.food] || 0, other = Object.entries(g.r.by[F.food] || {}).reduce((s, [k, v]) => s + (v < 0 && k !== F.thing ? -v : 0), 0);
-  for (const w of ways) { const b = refs.feed[w], need = E.feedNeed(g, w), left = prod - other - need; b.classList.toggle('on', (g.s.feed || ways[0]) === w); const t = left < 0 ? have / -left : Infinity; setH($('.md', b), `<em class="${t < 20 ? 'bad' : ''}">−${num(need)}${icon(F.food)}${t < 600 ? ' · ' + (time(t) || '0s') : ''}</em>`); }
+  for (const w of ways) { const b = refs.feed[w], need = E.feedNeed(g, w), left = prod - other - need; b.classList.toggle('on', (g.s.feed || ways[0]) === w); const t = left < 0 ? have / -left : Infinity; setH($('.md', b), `<em class="${t < 20 ? 'bad' : ''}">−${num(need)}${icon(F.food)}${t < 600 ? ' · ' + (t >= 60 ? Math.round(t / 60) + 'm' : Math.ceil(t) + 's') : ''}</em>`); }
 }
 function listGoal(f) {
   const G = g.world.goal, d = el(`<div class="goal"><p style="margin:4px 4px 12px"><b style="font-size:19px">${esc(G.name)}</b><br><span class="dim">${esc(G.desc)}</span></p></div>`);
@@ -248,13 +249,13 @@ const phaseWork = (k) => { const ph = g.r.ph, o = g.m.night[ph.id], th = T(k); r
 function refresh() {
   if (!g) return; if (structure() !== sig && performance.now() - finger > 4000) build(); // never move things under a finger
   const W = g.world;
-  for (const [k, R] of Object.entries(refs.stock)) { const n = g.r.net[k] || 0, c = E.capOf(g, k), full = c < Infinity && E.have(g, k) >= c * 0.995; setT(R.n, num(E.have(g, k)) + (T(k).unit || '')); setH(R.s, `${esc(T(k).name)} <em class="${n < -0.005 ? 'bad' : n > 0.005 ? 'good' : ''}">${full ? 'full' : Math.abs(n) > 0.005 ? signed(n) : ''}</em>`); R.b.classList.toggle('full', full); }
+  const many = Object.keys(refs.stock).length + (refs.space ? 1 : 0) > 6; $('.stock').classList.toggle('many', many); // seven or more: by now the pictures say enough
+  for (const [k, R] of Object.entries(refs.stock)) { const n = g.r.net[k] || 0, c = E.capOf(g, k), full = c < Infinity && E.have(g, k) >= c * 0.995; setT(R.n, num(E.have(g, k)) + (T(k).unit || '')); setH(R.s, `${many ? '' : esc(T(k).name)} <em class="${n < -0.005 ? 'bad' : n > 0.005 ? 'good' : ''}">${full ? 'full' : Math.abs(n) > 0.005 ? signed(n) : ''}</em>`); R.b.classList.toggle('full', full); }
   if (refs.space) { const s = E.space(g), full = s.free < 1; setT(refs.space.n, `${num(s.used)}/${num(s.room)}`); setH(refs.space.s, full ? `${W.space.name} <em class="bad">full</em>` : W.space.name); refs.space.b.classList.toggle('full', full); }
   for (const b of document.querySelectorAll('.powers button')) { const p = E.powerOf(g, b._p), w8 = E.powerWait(g, b._p), on = (g.s.buff?.id === b._p && g.s.t < g.s.buff.until) || (p.free && g.s.free); b.classList.toggle('no', w8 > 0 && !on); b.classList.toggle('live', !!on); setT(b.lastChild, `${p.icon} ${on ? (p.free ? 'Next one is free' : Math.ceil(g.s.buff.until - g.s.t) + 's') : w8 > 0 ? time(w8) : p.name}`); b.firstChild.style.width = 100 * (1 - w8 / p.cool) + '%'; }
   $('.top').classList.toggle('rush', E.rushMul(g) > 1);
   if (W.road) roadRow(); if (W.feed) feedRow(); if (W.market) marketRow(); if (W.ring) { badge('ring', g.s.ring.filter((f) => !f.l).length); if (tab === 'ring') ringLive(); }
-  if (W.road?.riders) { const l = g.s.road.on || [], box = $('.meter'); box.hidden = !(g.s.road.fares || l.length); setH(box, `<b>Riding</b> ${l.map((x) => `<span class="num">${W.road.riders.who[x.w].icon}→${W.road.places[x.to].icon} <small class="good">${num(E.fare(g, x))}${icon(x.k)}</small></span>`).join('') || '<span class="dim">nobody</span>'}`); }
-  else if (W.paths) { const M = E.meter(g), box = $('.meter'); box.hidden = !M; if (M) { box.classList.toggle('low', M.v < 0.6); setH(box, `<b>${esc(M.M.name)}</b> ${M.M.now && M.M.menu ? M.M.now.map(([k, v]) => `<span class="num ${v < 0.6 ? 'bad' : ''}">${icon(k)} ${Math.round(v * 100)}%</span>`).join('') : `<span class="num">${Math.round(M.v * 100)}% fed</span>${M.low ? `<span class="bad">${icon(M.low)} needs more</span>` : ''}`}<em class="num">${esc(W.kinds[M.M.to])} ×${num(M.x, true)}</em>`); } }
+  if (W.paths) { const M = E.meter(g), box = $('.meter'); box.hidden = !M; if (M) { box.classList.toggle('low', M.v < 0.6); setH(box, `<b>${esc(M.M.name)}</b> ${M.M.now && M.M.menu ? M.M.now.map(([k, v]) => `<span class="num ${v < 0.6 ? 'bad' : ''}">${icon(k)} ${Math.round(v * 100)}%</span>`).join('') : `<span class="num">${Math.round(M.v * 100)}% fed</span>${M.low ? `<span class="bad">${icon(M.low)} needs more</span>` : ''}`}<em class="num">${esc(W.kinds[M.M.to])} ×${num(M.x, true)}</em>`); } }
   if (tab === 'map') setH(refs.map.cap, mapText());
   const last = g.s.log[g.s.log.length - 1]; if (last) setT($('.ticker span'), last.text);
   const ready = Object.keys(W.ideas).filter((i) => E.ideaState(g, i) === 'ready').length ; badge('ideas', ready);
@@ -356,7 +357,7 @@ function frame(now) {
   requestAnimationFrame(frame); const dt = Math.min(0.5, (now - prev) / 1000); prev = now;
   if (!g || document.hidden || g.ended || (sheet._pause && !sheet.hidden)) return;
   acc += dt * (window.__speed || 1); while (acc >= 0.1) { E.step(g, 0.1); acc -= 0.1; }
-  for (const e of g.events) if (e.type === 'fare') toast(`${W0().road.riders.who[e.w].icon} leaves you ${num(e.n)} ${T(e.k).name}`); g.events.length = 0;
+  for (const e of g.events) if (e.type === 'fare') pops.push({ t: now, text: `${W0().road.riders.who[e.w].icon} +${num(e.n)}${icon(e.k)}` }); g.events.length = 0;
   if (g.s.pathGot && !g.s.pathSeen && sheet.hidden) pathSheet();
   if (now - ui > 160) { ui = now; refresh(); } paint($('.top canvas'), g, now, safeTop()); if (tab === 'map' && refs.map) paintMap(refs.map.cv, g, now, mapSel);
   if (now - sv > 5000) { sv = now; save(); }

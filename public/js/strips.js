@@ -114,6 +114,7 @@ function planet(c, w, h, g, now, top) {
   draw(true); const hole = ring.filter((f) => !f.l).length; if (hole) label(c, w, top, hole > 1 ? `${hole} empty fields. Tap the planet` : 'An empty field. Tap the planet');
 }
 const NIGHT = { yard: [34, 34, 48], garden: [30, 62, 52], town: [66, 48, 84], forest: [16, 42, 40], snow: [92, 108, 146], theatre: [92, 34, 50], light: [26, 60, 96], moon: [54, 50, 104] };
+export const pops = []; // [{ t, text }] what a passenger just left
 function rail(c, w, h, g, now, top) {
   const ph = E.phase(g); if (seenAt !== ph.id) { was = NIGHT[seenAt] ? seenAt : ph.id; seenAt = ph.id; since = now; } if (!NIGHT[was]) was = ph.id;
   const t = Math.min(1, (now - since) / 1600), land = mix(NIGHT[was], NIGHT[ph.id], t), dawn = g.s.shown.goal ? 1 : 0, go = now * 0.045;
@@ -127,6 +128,9 @@ function rail(c, w, h, g, now, top) {
   for (let i = 0; i < n; i++) { const x = x0 - 34 - i * 33, y = h - 33 + bump(i); if (x < -34) break; c.fillStyle = col; c.beginPath(); c.roundRect(x, y, 30, 17, 3); c.fill(); c.fillStyle = '#ffdf93'; for (let j = 0; j < 3; j++) { c.globalAlpha *= hash(i * 3 + j + Math.floor(now / 9000)) > 0.25 ? 1 : 0.35; c.fillRect(x + 4 + j * 8.5, y + 4, 5.5, 6); c.globalAlpha = 1; } c.fillStyle = '#15182b'; for (const q of [7, 23]) { c.beginPath(); c.arc(x + q, y + 18, 3, 0, 7); c.fill(); } }
   const y = h - 36 + bump(4); c.fillStyle = '#2c2f4e'; c.beginPath(); c.roundRect(x0, y + 4, 34, 16, [3, 8, 3, 3]); c.fill(); c.fillRect(x0, y - 4, 12, 12); c.fillRect(x0 + 24, y - 3, 5, 9); c.fillStyle = '#ffdf93'; c.fillRect(x0 + 3, y - 1, 6, 6); c.globalAlpha = 0.22; c.beginPath(); c.moveTo(x0 + 34, y + 11); c.lineTo(w, y - 2); c.lineTo(w, y + 26); c.fill(); c.globalAlpha = 1; c.fillStyle = '#15182b'; for (const q of [7, 18, 28]) { c.beginPath(); c.arc(x0 + q, y + 21, 3.6, 0, 7); c.fill(); }
   c.fillStyle = '#fff'; for (let i = 0; i < 7; i++) { const u = (now / 1700 + i / 7) % 1; c.globalAlpha = 0.28 * (1 - u); c.beginPath(); c.arc(x0 + 26 - u * 90, y - 6 - u * 15, 3 + u * 7, 0, 7); c.fill(); } c.globalAlpha = 1;
+  const R = g.world.road, on = g.s.road.on || []; c.textAlign = 'center'; c.font = '14px system-ui'; const gap = Math.min(58, (w - 130) / Math.max(1, on.length)); // who is riding, and where to
+  on.forEach((x, i) => { const px = w * 0.43 + (i - (on.length - 1) / 2) * gap, there = g.s.road.next.includes(x.to); c.globalAlpha = there ? 1 : 0.6; c.fillStyle = there ? '#96e2b133' : '#0005'; c.beginPath(); c.roundRect(px - gap / 2 + 2, top + 27, gap - 4, 21, 10); c.fill(); c.fillStyle = '#fff'; c.fillText(`${R.riders.who[x.w].icon}›${R.places[x.to].icon}`, px, top + 42); }); c.globalAlpha = 1;
+  for (let i = pops.length - 1; i >= 0; i--) { const u = (now - pops[i].t) / 2600; if (u >= 1) { pops.splice(i, 1); continue; } c.globalAlpha = Math.min(1, u * 8, (1 - u) * 3); c.font = '700 16px ui-rounded, system-ui'; c.lineWidth = 4; c.strokeStyle = '#000a'; const y = h - 38 - u * 16; c.strokeText(pops[i].text, w * 0.4, y); c.fillStyle = '#96e2b1'; c.fillText(pops[i].text, w * 0.4, y); c.globalAlpha = 1; }
   c.fillStyle = '#ffc76b'; c.fillRect(0, h - 3, w * ph.frac, 3); label(c, w, top, `${ph.name}${ph.mood ? ` ${ph.mood.icon} ${ph.mood.name}` : ''} · ${Math.ceil(ph.left)}s`);
 }
 const P = { rail, sky, bowl, shaft, road, shop, planet };
