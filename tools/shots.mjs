@@ -34,7 +34,7 @@ await Promise.all(['rooftops', 'dough', 'underhill'].map(async (id) => {
     const wide = await p.evaluate(() => document.documentElement.scrollWidth > innerWidth || [...document.querySelectorAll('.list,.stock')].some((e) => e.scrollWidth > e.clientWidth + 1)); if (wide) errs.push(`${id}@${m}: wider than the screen`);
   }
   if (id === 'rooftops') { // the end, the shelf afterwards, and a detail sheet
-    await p.evaluate(() => document.querySelectorAll('.card .info')[0].click()); await p.waitForTimeout(300); await p.screenshot({ path: out + 'x-detail.png' }); await p.evaluate(() => document.querySelector('#sheet').click());
+    await p.evaluate(() => document.querySelectorAll('.card .info')[1].click()); await p.waitForTimeout(300); await p.screenshot({ path: out + 'x-detail.png' }); await p.evaluate(() => document.querySelector('#sheet').click());
     await p.click('.corner.r'); await p.click('#a'); await p.waitForTimeout(200); await p.screenshot({ path: out + 'x-feedback.png' }); await p.evaluate(() => document.querySelector('#sheet').click());
     await p.evaluate(() => { const g = __sw.g; g.s.shown.goal = 1; for (const r in g.world.goal.needs) g.s.a[r] = g.world.goal.needs[r] * 1.1; __sw.refresh(); [...document.querySelectorAll('.tabs button')][2].click(); }); await p.waitForTimeout(300); await p.screenshot({ path: out + 'x-goal.png' });
     for (let i = 0; i < 5; i++) await p.click('.goal .buy'); await p.waitForTimeout(500); await p.screenshot({ path: out + 'x-end.png' }); await p.click('#sheet .main'); await p.waitForTimeout(200); await p.screenshot({ path: out + 'x-hub.png' });

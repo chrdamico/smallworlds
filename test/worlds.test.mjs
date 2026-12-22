@@ -10,8 +10,9 @@ for (const w of WORLDS) test(`${w.id}: data refers only to things that exist`, (
   const cond = (c, where) => { if (!c) return; for (const k of [...Object.keys(c.seen || {}), ...Object.keys(c.have || {})]) ok(k, where); for (const u of c.up || []) assert.ok(I[u], `${where}: no idea "${u}"`); };
   for (const [k, t] of Object.entries(T)) { assert.ok(kinds.has(t.kind), k + ' kind'); assert.ok(t.icon && t.name, k); for (const o of ['make', 'eat', 'buy']) for (const r in t[o] || {}) ok(r, k); cond(t.show, k); if (t.pool) ok(t.pool, k); for (const b of t.boost?.to || []) target(b, k); for (const b in t.cap?.per || {}) ok(b, k); }
   for (const [k, u] of Object.entries(I)) { for (const r in u.cost) ok(r, k); cond(u.show, k); assert.ok(u.fx, k + ' says what it does'); for (const o of [].concat(u.or || [])) assert.ok([].concat(I[o].or).includes(k), k + ' exclusive both ways');
-    for (const f of ['mul', 'eat', 'cost', 'res', 'cap', 'grow', 'give']) for (const r in u.do?.[f] || {}) target(r, `${k}.${f}`); for (const s of [].concat(u.do?.syn || [])) { target(s.to, k); ok(s.per, k); } }
+    for (const f of ['mul', 'eat', 'cost', 'res', 'cap', 'grow', 'give']) for (const r in u.do?.[f] || {}) r === 'space' || target(r, `${k}.${f}`); for (const s of [].concat(u.do?.syn || [])) { target(s.to, k); ok(s.per, k); } }
   for (const t of Object.values(T)) for (const u of t.show?.up || []) assert.ok(I[u]);
+  if (w.space) { for (const k in w.space.per) ok(k, 'space'); for (const k in w.space.use) target(k, 'space'); }
   for (const r in w.goal.needs) { ok(r, 'goal'); assert.ok(w.goal.parts[r]); }
   for (const t of Object.values(w.taps)) { for (const r in { ...t.gives, ...t.cost }) ok(r, 'tap'); cond(t.show, 'tap'); cond(t.until, 'tap'); }
 });
@@ -28,3 +29,7 @@ for (const w of WORLDS) {
   test(`${w.id}: nothing goes negative or infinite`, () => { for (const x of of(w.id, () => true)) for (const [k, v] of Object.entries(x.r.a)) assert.ok(Number.isFinite(v) && v >= 0, k); });
 }
 test('a saved game continues exactly where it was', () => { const w = byId.rooftops, a = E.createGame(w); for (let i = 0; i < 40; i++) E.tap(a, 'peck'); E.buy(a, 'pigeon', 3); for (let i = 0; i < 100; i++) E.step(a, 0.1); const b = E.createGame(w, { save: JSON.parse(JSON.stringify(a.s)) }); for (let i = 0; i < 100; i++) { E.step(a, 0.1); E.step(b, 0.1); } assert.ok(Math.abs(a.s.a.crumb - b.s.a.crumb) < 1e-6); });
+test('perches: never overfilled, old crowded saves keep their birds, sending off frees room', () => { const w = byId.rooftops, a = E.createGame(w); E.add(a, 'crumb', 1e6); E.reveal(a); E.buy(a, 'pigeon', 500); assert.equal(a.s.a.pigeon, 16); assert.ok(E.noRoom(a, 'pigeon')); assert.equal(E.dismiss(a, 'pigeon', 5), 5); assert.equal(E.space(a).free, 5);
+  a.s.a.pigeon = 900; a.s.a.brood = 50; for (let i = 0; i < 100; i++) E.step(a, 0.1); assert.equal(a.s.a.pigeon, 900); });
+test('perches: a full roof always leaves a way forward', () => { for (const n of [16, 150]) { const w = byId.rooftops, a = E.createGame(w); E.add(a, 'pigeon', n); E.reveal(a); assert.ok(E.shown(a, 'thing.roof')); for (let i = 0; i < 100; i++) E.tap(a, 'snatch'); assert.equal(E.buy(a, 'roof', 1), 1); } });
+test('perches: any mix of early birds that fills the roof has shown the way to the next one', () => { for (let p = 4; p <= 16; p++) { const w = byId.rooftops, a = E.createGame(w); E.add(a, 'crumb', 1e5); E.add(a, 'twig', 100); E.reveal(a); E.buy(a, 'pigeon', p); for (const k of ['sparrow', 'magpie']) E.buy(a, k, 16); assert.ok(E.space(a).free >= 1 || E.shown(a, 'thing.roof'), p + ' pigeons'); } });

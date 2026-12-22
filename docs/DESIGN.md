@@ -15,7 +15,11 @@ Christian: loves Shark Game. Hates idle games, wants incremental ones. Chill, ca
 Linear prices (buying in bulk stays fun), promotions that use up a helper, breeders for exponential growth, several resources needed at once at the end, jokes in the log, prestige that changes the next run.
 
 ## Known weak spots
-- Rooftops: random play is only ~20% slower than planning. Rule 6 is weak there.
+- Rooftops: the "expert" bot still has odd slow runs (up to 49 min). Looks like bot greed near the end, not proven.
+- Under the Hill: random play sometimes needs over 90 minutes.
 - Mother Dough: flour is never scarce after two minutes, so it is not a decision.
 - Under the Hill: one of each building is often enough for the bots.
 - Bots measure pacing, not fun. Fun needs Christian's feedback.
+
+## Learned
+- A shared limit (perches) makes choices matter: random play in Rooftops went from ~20% to ~60% slower than planning, same length for planners. `node tools/sweep.mjs` compares variants of a world in seconds.

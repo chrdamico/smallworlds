@@ -7,7 +7,9 @@ A world is one data file in `public/js/worlds/`, listed in `index.js`. No code i
   - `boost: {to, amt}`: each one lifts others. `grow: {rate, min, eats}` + `cap`: living stock, fastest at half full, with a line the player drags
   - `crewPool: true` + jobs with `pool`: people moved freely between jobs. `drag`: gets harder the more you have
   - `show`: when it appears (`seen` ever had, `have` has now, `up` ideas known). `found` / `first`: story lines
+  - `crowded: 0.5` in a `show`: appears once shared room is half used
 - `clock`: phases that change who works. `gauge`: supply over demand that wants to sit in a sweet spot
 - `ideas`: one-time upgrades. `do` = effect, `fx` = what the player reads, `or` = excludes another idea
 - Effects (`do`, perks, twists share one language): `mul eat cost res cap grow phaseLen` (by thing or kind), `all ideas goal tap`, `syn`, `phase`, `start`, `gaugeWide`, `bothWays`, `give`
 - `goal`: `needs`, all delivered = finished. `pars`: minutes for ★★ and ★★★. `twists`: changed rules for replays. `packed`: what "Packed lunch" brings
+- `space`: `{base, per, use}`: shared room. Things with a `use` need free room to be bought or bred. `cap: {space: 2}` in an effect enlarges it

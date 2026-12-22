@@ -1,0 +1,6 @@
+// Try variants of one world at once. Each variant is a small script that edits the world. node tools/sweep.mjs rooftops "w.things.x.y=1" "…"
+import { Worker, isMainThread, workerData, parentPort } from 'node:worker_threads';
+if (!isMainThread) { const { byId } = await import('../public/js/worlds/index.js'), { play } = await import('./bot.mjs'), E = await import('../public/js/engine.js'); const w = byId[workerData.id]; new Function('w', workerData.v)(w); const o = {};
+  for (const st of ['careless', 'sensible', 'expert']) o[st] = [1, 2, 3, 4].map((seed) => { const r = play(w, st, { seed }); return r.time / 60; }); parentPort.postMessage(o); }
+else { const [id, ...vs] = process.argv.slice(2), med = (a) => { a = [...a].sort((x, y) => x - y); return (a[1] + a[2]) / 2; };
+  for (let i = 0; i < vs.length; i += 8) (await Promise.all(vs.slice(i, i + 8).map((v) => new Promise((ok, no) => { const k = new Worker(new URL(import.meta.url), { workerData: { id, v } }); k.on('message', (o) => ok([v, o])); k.on('error', no); })))).forEach(([v, o]) => console.log(`careless ${med(o.careless).toFixed(1)}  sensible ${med(o.sensible).toFixed(1)}  expert ${med(o.expert).toFixed(1)}  random costs ×${(med(o.careless) / med(o.sensible)).toFixed(2)} | ${v}`)); }

@@ -59,6 +59,8 @@ function unitValue(g, k, V, H, depth = 0) {
   }
   for (const r in th.eat || {}) if (!(E.have(g, r) > 0.55 * E.capOf(g, r))) v -= th.eat[r] * (g.m.eat[k] ?? 1) * (V[r] || 0) * 0.6;
   if (th.boost && depth < 1) for (const t in g.world.things) { const T = g.world.things[t]; if (t !== k && (th.boost.to.includes(t) || th.boost.to.includes(T.kind))) v += th.boost.amt * E.have(g, t) * unitValue(g, t, V, H, 1) / (1 + th.boost.amt * E.have(g, k)); }
+  const S = g.world.space;
+  if (S?.per[k] && depth < 1) { const sp = E.space(g); if (sp.free < sp.room * 0.15) { let bv = 0; for (const b in g.world.things) if (E.spaceUse(g, b) && E.shown(g, 'thing.' + b)) bv = Math.max(bv, unitValue(g, b, V, H, 1)); v += S.per[k] * (g.m.cap.space ?? 1) * bv; } }
   for (const r in g.world.things) { const c = g.world.things[r].cap; if (c?.per?.[k]) { const gr = g.world.things[r].grow; v += (c.per[k] * (g.m.cap[r] ?? 1) * gr.rate * (g.m.grow[r] ?? 1) / 4) * ((V[r] || 0) + 1e-9); } }
   return v;
 }
@@ -108,11 +110,12 @@ function crewRandom(g, R) {
 export function play(world, styleName, { seed = 1, maxMin = 90, perks = [], twist = null, over = {}, trace = null } = {}) {
   const st = { ...STYLES[styleName], ...over }, R = rng(seed), g = E.createGame(world, { perks, twist });
   const log = { buys: [], reveals: [], ideas: [], options: [], bought: {}, starved: 0 };
-  const dt = 0.25; let nextAct = 0, nextPlan = 0, tapAcc = 0, nextOpt = 5;
+  const dt = 0.25; let nextAct = 0, nextPlan = 0, tapAcc = 0, idle = 0, nextOpt = 5;
   while (!g.s.done && g.s.t < maxMin * 60) {
     E.step(g, dt);
     const t = g.s.t;
-    if (t < st.tapFor) {
+    if (Math.floor(t) !== Math.floor(t - dt)) idle = visible(g).some((k) => world.things[k].buy && E.maxBuy(g, k) > 0) ? 0 : idle + 1;
+    if (t < st.tapFor || idle > 5 || (world.space && E.space(g).free < 1 && t < 600)) { // people tap when there is nothing else to do
       const ids = Object.keys(world.taps).filter((id) => E.tapShown(g, id));
       tapAcc += dt * (st.plan ? 5 : 3);
       while (tapAcc >= 1 && ids.length) { tapAcc--; E.tap(g, ids[Math.floor(R() * ids.length)]) || E.tap(g, ids[0]); }
@@ -141,11 +144,17 @@ function act(g, st, R, log) {
   const ready = Object.keys(W.ideas).filter((i) => E.ideaState(g, i) === 'ready');
   if (ready.length) return void E.buyIdea(g, ready[Math.floor(R() * ready.length)]);
   const can = visible(g).filter((k) => W.things[k].buy && E.maxBuy(g, k) > 0);
-  if (!can.length) return;
+  if (!can.length && !(st.plan && W.space)) return;
   if (!st.plan) { const k = can[Math.floor(R() * can.length)], mx = E.maxBuy(g, k); return void E.buy(g, k, mx < 10 ? 1 : R() < 0.5 ? 10 : Math.ceil(mx / 2)); }
   const fresh = can.find((k) => !g.s.bought[k]); if (fresh) return void E.buy(g, fresh, 1);
   const tg = targets(g), V = values(g, tg), H = st.horizon;
-  const wait = {}; for (const t of tg) if (t.type !== 'more' && t.type !== 'curious' && E.eta(g, t.cost) < 12) for (const r in t.cost) wait[r] = Math.max(wait[r] || 0, t.cost[r]);
+  const wait = {}; for (const t of tg) if (t.type !== 'more' && t.type !== 'curious' && E.eta(g, t.cost) < (t.type === 'goal' ? 90 : 12)) for (const r in t.cost) wait[r] = Math.max(wait[r] || 0, t.cost[r]);
+  // full house: swap the least useful birds for the most useful kind
+  if (W.space && E.space(g).free < 1 && R() < 0.25) {
+    const us = can.concat(visible(g).filter((k) => W.things[k].buy && E.noRoom(g, k) && E.canPay(g, E.costOf(g, k, 1)))).filter((k, i, a) => E.spaceUse(g, k) && a.indexOf(k) === i);
+    const val = Object.fromEntries(visible(g).filter((k) => E.spaceUse(g, k)).map((k) => [k, unitValue(g, k, V, H)])), low = Object.keys(val).filter((k) => E.have(g, k) > 5).sort((a, b) => val[a] - val[b])[0], hi = us.sort((a, b) => val[b] - val[a])[0];
+    if (low && hi && low !== hi && val[hi] > val[low] * 1.8) { E.dismiss(g, low, Math.ceil(E.have(g, low) * 0.1)); const m = E.maxBuy(g, hi); if (m) return void E.buy(g, hi, m); }
+  }
   let best = null, bs = 0;
   for (const k of can) {
     const mx = E.maxBuy(g, k); let n = mx >= 40 ? Math.ceil(mx / 3) : mx >= 10 ? Math.min(10, mx) : 1;

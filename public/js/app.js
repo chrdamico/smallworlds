@@ -93,6 +93,7 @@ function build() {
   // stores
   const stock = $('.stock'); stock.replaceChildren();
   for (const k in W.things) if (T(k).kind === 'stuff' && vis(k)) { const b = el(`<button><i>${T(k).icon}</i><b class="num"></b><small></small></button>`); b.onclick = () => about(k); stock.append(b); refs.stock[k] = { b, n: $('b', b), s: $('small', b) }; }
+  if (W.space && vis(Object.keys(W.space.per)[0])) { const b = el(`<button><i>${W.space.icon}</i><b class="num"></b><small></small></button>`); b.onclick = () => about(Object.keys(W.space.per)[0]); stock.append(b); refs.space = { b, n: $('b', b), s: $('small', b) }; }
   // tabs
   const crewName = W.crewTab, tabs = $('.tabs'); tabs.replaceChildren();
   const mk = (id, name) => { const b = el(`<button class="${tab === id ? 'on' : ''}">${esc(name)}<span class="badge" hidden></span></button>`); b.onclick = () => { tab = id; build(); refresh(); }; tabs.append(b); refs['tab_' + id] = $('.badge', b); };
@@ -155,6 +156,7 @@ function refresh() {
   if (!g) return; if (structure() !== sig) build();
   const W = g.world;
   for (const [k, R] of Object.entries(refs.stock)) { const n = g.r.net[k] || 0, c = E.capOf(g, k), full = c < Infinity && E.have(g, k) >= c * 0.995; setT(R.n, num(E.have(g, k)) + (T(k).unit || '')); setH(R.s, `${esc(T(k).name)} <em class="${n < -0.005 ? 'bad' : n > 0.005 ? 'good' : ''}">${full ? 'full' : Math.abs(n) > 0.005 ? signed(n) : ''}</em>`); R.b.classList.toggle('full', full); }
+  if (refs.space) { const s = E.space(g), full = s.free < 1; setT(refs.space.n, `${num(s.used)}/${num(s.room)}`); setH(refs.space.s, full ? `${W.space.name} <em class="bad">full</em>` : W.space.name); refs.space.b.classList.toggle('full', full); }
   const last = g.s.log[g.s.log.length - 1]; if (last) setT($('.ticker span'), last.text);
   const ready = Object.keys(W.ideas).filter((i) => E.ideaState(g, i) === 'ready').length; badge('ideas', ready);
   if (E.shown(g, 'goal')) badge('goal', Object.keys(W.goal.needs).filter((r) => !g.s.goal[r] && E.have(g, r) >= E.goalNeed(g, r)).length);
@@ -167,7 +169,7 @@ function refresh() {
     setH(R.fx, fx); setT(R.n, num(th.crewPool ? E.headcount(g, k) : have)); R.c.classList.toggle('off', !!g.s.off[k]);
     if (th.pool) { R.plus.classList.toggle('no', E.have(g, th.pool) < 1); R.minus.classList.toggle('no', have < 1); continue; }
     const m = E.maxBuy(g, k), n = Math.max(1, meta.amt === 'max' ? m : Math.min(meta.amt, Math.max(1, m))), cost = E.costOf(g, k, n), ok = m > 0;
-    R.b.classList.toggle('no', !ok); setT(R.st, ok ? (n > 1 ? `Get ${num(n)}` : 'Get 1') : waitText(cost) || 'Get 1'); setH(R.cs, costHtml(cost)); R.bar.style.width = ok ? '0' : progress(cost) * 100 + '%';
+    R.b.classList.toggle('no', !ok); setT(R.st, ok ? (n > 1 ? `Get ${num(n)}` : 'Get 1') : (E.noRoom(g, k) ? 'No perch free'.replace('perch', W.space.name.replace(/es$/, '')) : waitText(cost) || 'Get 1')); setH(R.cs, costHtml(cost)); R.bar.style.width = ok ? '0' : progress(cost) * 100 + '%';
   }
   if (tab === 'ideas') for (const [id, R] of Object.entries(refs.ideas)) { const cost = E.ideaCost(g, id), ok = E.canPay(g, cost); R.b.classList.toggle('no', !ok); setT(R.st, ok ? W.ideasVerb : waitText(cost)); setH(R.cs, costHtml(cost)); R.bar.style.width = ok ? '0' : progress(cost) * 100 + '%'; }
   if (tab === 'goal') for (const [r, R] of Object.entries(refs.goal)) { const h = E.have(g, r), ok = h >= R.need, w = ok ? '' : waitText({ [r]: R.need }); setT(R.fx, `${num(h)} of ${num(R.need)}${w ? ' · ' + w : ''}`); R.i.style.width = Math.min(100, (100 * h) / R.need) + '%'; R.b.classList.toggle('no', !ok); }
@@ -178,7 +180,9 @@ function badge(id, n) { const b = refs['tab_' + id]; if (!b) return; b.hidden = 
 // ---- sheets ---------------------------------------------------------------------
 function about(k) {
   const th = T(k), n = el(`<div><h3>${th.icon} ${esc(cap(th.name))}</h3><p class="dim">${esc(th.desc || '')}</p><div class="num" id="d"></div></div>`), nameOf = (x) => (x === 'itself' ? 'Grows by itself' : x === 'rot' ? 'Spoils' : `${T(x).icon} ${esc(cap(T(x).name))}`);
-  if (th.eat && !th.crewPool && !th.pool) { const b = el(`<button class="wide"></button>`), lab = () => (b.textContent = g.s.off[k] ? 'Back to work' : 'Let them rest (stops using supplies)'); lab(); b.onclick = () => { E.toggle(g, k); lab(); refresh(); }; n.append(b); }
+  if (E.spaceUse(g, k) && !th.pool) { const row = el('<div style="display:flex;gap:8px"></div>'); for (const [t, f] of [['1', () => 1], ['10%', (h) => Math.ceil(h * 0.1)], ['Half', (h) => Math.floor(h / 2)]]) { const b = el(`<button class="wide">Send ${t === 'Half' ? 'half' : t} off</button>`); b.onclick = () => { const x = E.dismiss(g, k, f(E.have(g, k))); toast(x ? `${num(x)} left. ${cap(g.world.space.name)} free.` : 'The last one stays.'); refresh(); }; row.append(b); } n.append(row); }
+  const breeds = g.world.space && Object.keys(th.make || {}).some((r) => E.spaceUse(g, r));
+  if ((th.eat || breeds) && !th.crewPool && !th.pool) { const b = el(`<button class="wide"></button>`), lab = () => (b.textContent = g.s.off[k] ? 'Back to work' : breeds ? 'Let them rest (no new ones for now)' : 'Let them rest (stops using supplies)'); lab(); b.onclick = () => { E.toggle(g, k); lab(); refresh(); }; n.append(b); }
   openSheet(n);
   sheet._live = () => {
     let h = ''; const rows = Object.entries(g.r.by[k] || {}).filter((x) => Math.abs(x[1]) > 1e-3).sort((a, b) => b[1] - a[1]);

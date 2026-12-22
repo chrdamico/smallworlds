@@ -1,5 +1,10 @@
 # Journal (newest first)
 
+## 22 Dec 2026: perches
+Rooftops: every bird needs a perch, roofs cost twigs, birds can be sent off, brooders can rest. Two new ideas (ledges, church tower). Rats and machines need no perch.
+Tests caught two dead ends (a mixed flock never saw a roof; the top packed lunch overfilled it), both now have their own test.
+Engine: `space` (shared room) is available to every world. Next: flour in Mother Dough is never scarce.
+
 ## 22 Dec 2026: installable
 Install, offline play, updates the player starts (`pwa.js`, `sw.js`, `tools/stamp.mjs` at deploy), progress in two merged copies plus backup codes (`store.js`).
 Run `node tools/apptest.mjs` after touching any of these: it installs, updates, goes offline and moves a save.

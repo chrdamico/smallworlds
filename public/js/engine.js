@@ -72,6 +72,7 @@ export function meets(g, c) {
   for (const [k, v] of Object.entries(c.have || {})) if (have(g, k) < v) return false;
   for (const u of c.up || []) if (!g.s.up[u]) return false;
   if (c.any && !c.any.some((u) => g.s.up[u])) return false;
+  if (c.crowded) { const x = space(g); if (x.used < c.crowded * x.room) return false; }
   if (c.t && g.s.t < c.t) return false;
   return true;
 }
@@ -136,6 +137,19 @@ function boosters(W) {
 // Living stock can be protected: eaters only take what is above the line the player drew.
 export const holdOf = (g, k) => (g.world.things[k].grow ? g.s.hold[k] ?? 0.1 : 0);
 export const spare = (g, k) => (g.world.things[k].grow ? Math.max(0, have(g, k) - holdOf(g, k) * capOf(g, k)) : have(g, k));
+
+// ---- space: some things take up room that is shared ----------------------
+export const spaceUse = (g, k) => (g.world.space ? g.world.space.use[k] ?? g.world.space.use[g.world.things[k].kind] ?? 0 : 0);
+export function space(g) {
+  const S = g.world.space; if (!S) return null;
+  let room = S.base, used = 0;
+  for (const [k, n] of Object.entries(S.per)) room += n * have(g, k) * (g.m.cap.space ?? 1);
+  for (const k in g.world.things) { const u = spaceUse(g, k); if (u) used += u * have(g, k); }
+  return { room, used, free: Math.max(0, room - used) };
+}
+const spaceCost = (g, k) => spaceUse(g, k) * (g.world.things[k].gives || 1) - Object.entries(g.world.things[k].buy || {}).reduce((s, [r, c]) => s + (c.flat ? c.flat * spaceUse(g, r) : 0), 0);
+export const noRoom = (g, k) => { const c = g.world.space ? spaceCost(g, k) : 0; return c > 0 && space(g).free + 1e-9 < c; };
+export function dismiss(g, k, n) { n = Math.min(n, Math.floor(have(g, k)) - 1); if (n < 1) return 0; add(g, k, -n); g.events.push({ type: 'dismiss', k, n }); g.r = rates(g); return n; }
 
 // ---- production --------------------------------------------------------
 export function unitMul(g, k, ph = phase(g)) {
@@ -207,8 +221,11 @@ export function step(g, dt) {
   if (g.s.done) return;
   const before = g.r?.ph?.id;
   g.r = rates(g);
+  let free = g.world.space ? space(g).free : 0;
   for (const k in g.r.net) {
-    const d = g.r.net[k] * dt;
+    let d = g.r.net[k] * dt;
+    const u = d > 0 ? spaceUse(g, k) : 0;
+    if (u) { d = Math.min(d, free / u); free -= d * u; }
     if (!d) continue;
     const cap = capOf(g, k);
     const a = have(g, k);
@@ -264,11 +281,12 @@ export const canPay = (g, cost) => Object.entries(cost).every(([r, v]) => have(g
 export function maxBuy(g, k) {
   const th = g.world.things[k];
   if (th.pool) return Math.floor(have(g, th.pool) + 1e-9);
-  if (!canPay(g, costOf(g, k, 1))) return 0;
+  const sc = g.world.space ? spaceCost(g, k) : 0, most = sc > 0 ? Math.floor(space(g).free / sc + 1e-9) : Infinity;
+  if (most < 1 || !canPay(g, costOf(g, k, 1))) return 0;
   let lo = 1, hi = 2;
   while (hi < 1e12 && canPay(g, costOf(g, k, hi))) { lo = hi; hi *= 2; }
   while (hi - lo > 1) { const mid = Math.floor((lo + hi) / 2); if (canPay(g, costOf(g, k, mid))) lo = mid; else hi = mid; }
-  return lo;
+  return Math.min(lo, most);
 }
 export function buy(g, k, n = 1) {
   const th = g.world.things[k];
