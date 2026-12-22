@@ -1,0 +1,164 @@
+// Playtest bots. They see only what a player sees (revealed things) and act at human speed.
+import * as E from '../public/js/engine.js';
+
+export function rng(seed) { let a = seed >>> 0; return () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+
+export const STYLES = {
+  // presses things that light up, no plan
+  careless: { act: 2.5, plan: false, hold: 0.1, tapFor: 60, theta: 0 },
+  // reads the cards, saves up for ideas, notices bottlenecks
+  sensible: { act: 1.3, plan: true, hold: 0.35, tapFor: 240, theta: 1, horizon: 60 },
+  // knows the game
+  expert: { act: 0.6, plan: true, hold: 0.5, tapFor: 600, theta: 1, horizon: 60 },
+};
+
+const visible = (g) => Object.keys(g.world.things).filter((k) => E.shown(g, 'thing.' + k));
+
+function targets(g) {
+  const out = [];
+  for (const id in g.world.ideas) { const st = E.ideaState(g, id); if (st === 'open' || st === 'ready') out.push({ type: 'idea', id, cost: E.ideaCost(g, id), w: 1 }); }
+  for (const k of visible(g)) { const th = g.world.things[k]; if (th.buy && !g.s.bought[k] && !th.crewPool) out.push({ type: 'first', id: k, cost: E.costOf(g, k, 1), w: 1.5 }); }
+  if (E.shown(g, 'goal')) for (const r in g.world.goal.needs) if (!g.s.goal[r]) out.push({ type: 'goal', id: r, cost: { [r]: E.goalNeed(g, r) }, w: 0.6 });
+  // curiosity: what does more of this do?
+  for (const k of visible(g)) { const th = g.world.things[k]; if (th.pool) for (const r in th.make || {}) out.push({ type: 'curious', id: r, cost: { [r]: E.have(g, r) * 1.25 + 10 }, w: 0.3 }); }
+  // no clear goal yet: more of everything I can already see
+  for (const k of visible(g)) { const th = g.world.things[k]; if (th.buy && g.s.bought[k]) out.push({ type: 'more', id: k, cost: E.costOf(g, k, Math.max(1, Math.ceil(E.count(g, k) * 0.25))), w: 0.25 }); }
+  return out;
+}
+// how much each extra unit per second of a resource is worth, in seconds saved
+function values(g, tg) {
+  const V = {};
+  const list = tg.map((t) => ({ t, e: E.eta(g, t.cost) })).sort((a, b) => a.e - b.e).slice(0, 7);
+  for (const { t } of list) for (const [r, c] of Object.entries(t.cost)) {
+    const miss = c - E.have(g, r); if (miss <= 0) continue;
+    const rate = Math.max(g.r.net[r], 0) + 0.02 * c ** 0.5 / 10;
+    V[r] = (V[r] || 0) + t.w * Math.min(3600, miss / rate) / rate;
+  }
+  for (const r of visible(g)) if (g.world.things[r].kind === 'stuff') V[r] = (V[r] || 0) + 6 / (Math.max(0, g.r.prod[r] || 0) + 0.5);
+  // inputs of wanted producers are wanted too
+  for (let i = 0; i < 2; i++) for (const k of visible(g)) {
+    const th = g.world.things[k]; if (!th.eat || !th.make) continue;
+    let v = 0; for (const r in th.make) v += (V[r] || 0) * E.outOf(g, k, r, g.r.mul[k] ?? 1);
+    for (const r in th.eat) if ((g.r.thr[k] ?? 1) < 0.98 || !E.have(g, k)) V[r] = Math.max(V[r] || 0, (v / th.eat[r]) * 0.5);
+  }
+  for (const k of visible(g)) { const gr = g.world.things[k].grow; if (gr) for (const r in gr.eats) if ((g.r.thr[k] ?? 1) < 0.98 || g.r.net[r] < 0) V[r] = Math.max(V[r] || 0, (V[k] || 0) / gr.eats[r]); }
+  return V;
+}
+function avgMul(g, k) { // over the whole day, not just now
+  const ph = g.r.ph; if (!ph) return g.r.mul[k] ?? 1;
+  const c = g.world.clock.phases; let s = 0, L = 0;
+  for (const p of c) { const len = p.len * (g.m.phaseLen[p.id] ?? 1); s += E.unitMul(g, k, p) * len; L += len; }
+  return s / L;
+}
+function unitValue(g, k, V, H, depth = 0) {
+  const th = g.world.things[k]; let v = 0; const m = avgMul(g, k);
+  for (const r in th.make || {}) {
+    const o = E.outOf(g, k, r, m);
+    v += o * (V[r] || 0);
+    if (g.world.things[r].make && depth < 1) v += o * H * unitValue(g, r, V, H, depth + 1);
+  }
+  for (const r in th.eat || {}) if (!(E.have(g, r) > 0.55 * E.capOf(g, r))) v -= th.eat[r] * (g.m.eat[k] ?? 1) * (V[r] || 0) * 0.6;
+  if (th.boost && depth < 1) for (const t in g.world.things) { const T = g.world.things[t]; if (t !== k && (th.boost.to.includes(t) || th.boost.to.includes(T.kind))) v += th.boost.amt * E.have(g, t) * unitValue(g, t, V, H, 1) / (1 + th.boost.amt * E.have(g, k)); }
+  for (const r in g.world.things) { const c = g.world.things[r].cap; if (c?.per?.[k]) { const gr = g.world.things[r].grow; v += (c.per[k] * (g.m.cap[r] ?? 1) * gr.rate * (g.m.grow[r] ?? 1) / 4) * ((V[r] || 0) + 1e-9); } }
+  return v;
+}
+
+function crewPlan(g, st, tg) {
+  const T = g.world.things, pool = Object.keys(T).find((k) => T[k].crewPool); if (!pool) return;
+  const jobs = visible(g).filter((k) => T[k].pool), N = Math.floor(E.headcount(g, pool)); if (!N) return;
+  const per = (k, r) => E.outOf(g, k, r, g.r.mul[k] ?? 1);
+  const plan = Object.fromEntries(jobs.map((j) => [j, 0])); let left = N;
+  const put = (j, n) => { n = Math.max(0, Math.min(left, Math.ceil(n))); plan[j] += n; left -= n; };
+  const best = (r) => jobs.filter((j) => T[j].make?.[r]).sort((a, b) => per(b, r) - per(a, r))[0];
+  const eats = N * T[pool].eat.root * (g.m.eat[pool] ?? 1);
+  put('forager', Math.min(N * 0.8, (eats * (E.have(g, 'root') < eats * 20 ? 1.4 : 1.05)) / Math.max(1e-6, per('forager', 'root'))));
+  if (g.world.gauge && E.gaugeOn(g) && jobs.includes('stoker')) {
+    const G = g.world.gauge; let dem = G.base; for (const [k, v] of Object.entries(G.demand)) dem += v * E.count(g, k);
+    const other = (G.supply.boiler || 0) * E.have(g, 'boiler') * (g.m.mul.boiler ?? 1);
+    put('stoker', Math.max(0, (dem * 1.08 - other)) / (g.m.mul.stoker ?? 1));
+  }
+  const coalUse = plan.stoker * 0.25 + 0 + (T.boiler ? E.have(g, 'boiler') * 1.5 : 0) + (T.drill ? E.have(g, 'drill') * 3 : 0);
+  if (coalUse && jobs.includes('coaler') && E.have(g, 'coal') < 60 * coalUse + 20) put('coaler', (coalUse * 1.2) / per('coaler', 'coal'));
+  // pick the target that takes the fewest mole-seconds, then split people so everything arrives together
+  const W = tg.map((t) => {
+    let need = {}, sum = 0;
+    for (const [r, c] of Object.entries(t.cost)) { const miss = c - E.have(g, r); if (miss <= 0) continue; const j = best(r); if (!j) { return { t, sum: Infinity }; } const w = miss / per(j, r); need[j] = Math.max(need[j] || 0, w); sum += w;
+      if (j === 'smith') { need.orer = (need.orer || 0) + (Math.max(0, miss / 0.4 - E.have(g, 'ore'))) / per('orer', 'ore'); need.coaler = (need.coaler || 0) + miss * 1.25 / per('coaler', 'coal'); } }
+    return { t, need, sum: sum / t.w };
+  }).filter((x) => x.sum > 0 && x.sum < Infinity).sort((a, b) => a.sum - b.sum).slice(0, st.plan ? 2 : 3);
+  // growing the crew is a target too
+  const mc = E.costOf(g, pool, Math.max(1, Math.round(N * 0.05)));
+  W.push({ need: { forager: Math.max(0, mc.root) / Math.max(1e-6, per('forager', 'root')) }, sum: 1 });
+  // curiosity: one mole on everything that has not shown its worth yet
+  for (const j of jobs) if (!plan[j] && T[j].make && Object.keys(T[j].make).some((r) => (g.s.seen[r] || 0) < 60)) put(j, 1);
+  const free = left, shares = {}; let tot = 0;
+  W.forEach((x, i) => { const s = Object.values(x.need).reduce((a, b) => a + b, 0) || 1; const wt = [0.55, 0.25, 0.2][i] ?? 0.2; for (const [j, v] of Object.entries(x.need)) { shares[j] = (shares[j] || 0) + (wt * v) / s; tot += (wt * v) / s; } });
+  for (const [j, v] of Object.entries(shares).sort((a, b) => a[1] - b[1])) if (v / tot > 0.02) put(j, Math.max(1, Math.round((free * v) / tot)));
+  if (left) put('digger', left);
+  for (const j of jobs) { const d = plan[j] - E.have(g, j); if (d < 0) E.assign(g, j, d); }
+  for (const j of jobs) { const d = plan[j] - E.have(g, j); if (d > 0) E.assign(g, j, d); }
+}
+
+function crewRandom(g, R) {
+  const T = g.world.things, pool = Object.keys(T).find((k) => T[k].crewPool), jobs = visible(g).filter((k) => T[k].pool), pick = () => jobs[Math.floor(R() * jobs.length)];
+  if (R() < 0.5) { const j = pick(); E.assign(g, j, -Math.ceil(E.have(g, j) / 2)); }
+  for (let i = 0; i < 3; i++) E.assign(g, pick(), Math.ceil(E.have(g, pool) / 2));
+}
+
+export function play(world, styleName, { seed = 1, maxMin = 90, perks = [], twist = null, over = {}, trace = null } = {}) {
+  const st = { ...STYLES[styleName], ...over }, R = rng(seed), g = E.createGame(world, { perks, twist });
+  const log = { buys: [], reveals: [], ideas: [], options: [], bought: {}, starved: 0 };
+  const dt = 0.25; let nextAct = 0, nextPlan = 0, tapAcc = 0, nextOpt = 5;
+  while (!g.s.done && g.s.t < maxMin * 60) {
+    E.step(g, dt);
+    const t = g.s.t;
+    if (t < st.tapFor) {
+      const ids = Object.keys(world.taps).filter((id) => E.tapShown(g, id));
+      tapAcc += dt * (st.plan ? 5 : 3);
+      while (tapAcc >= 1 && ids.length) { tapAcc--; E.tap(g, ids[Math.floor(R() * ids.length)]) || E.tap(g, ids[0]); }
+    }
+    for (const k in world.things) if (world.things[k].grow) { const full = E.have(g, k) / E.capOf(g, k); g.s.hold[k] = full > st.hold * 1.3 + 0.1 ? 0.1 : g.s.up.marks ? Math.max(st.hold, 0.25) : st.hold; }
+    if (t >= nextPlan) { nextPlan = t + (st.plan ? 4 : 15); if (Object.values(world.things).some((x) => x.crewPool)) st.plan ? crewPlan(g, st, targets(g)) : crewRandom(g, R); }
+    if (t >= nextOpt) { nextOpt = t + 5; const c = visible(g).filter((k) => world.things[k].buy && E.maxBuy(g, k) > 0).length + Object.keys(world.ideas).filter((i) => E.ideaState(g, i) === 'ready').length; log.options.push([t, c]); }
+    if (t >= nextAct) { nextAct = t + st.act * (0.7 + 0.6 * R()); act(g, st, R, log); }
+    if (trace && Math.floor(t / trace) !== Math.floor((t - dt) / trace)) console.log(`${(t / 60).toFixed(1)}m`, Object.keys(world.things).filter((k) => E.have(g, k) > 0).map((k) => `${k}:${E.fmt ? '' : ''}${short(E.have(g, k))}${Math.abs(g.r.net[k] || 0) > 0.01 ? '(' + short(g.r.net[k]) + ')' : ''}`).join(' '), world.gauge ? 'W' + (g.s.gauge.v ?? 1).toFixed(2) : '');
+    for (const e of g.events) {
+      if (e.type === 'reveal') log.reveals.push([t, e.key]);
+      if (e.type === 'idea') { log.ideas.push([t, e.id]); log.buys.push(t); }
+      if (e.type === 'buy') { log.bought[e.k] = (log.bought[e.k] || 0) + e.n; log.buys.push(t); }
+      if (e.type === 'goal') log.ideas.push([t, 'GOAL ' + e.r]);
+    }
+    g.events.length = 0;
+  }
+  log.g = g; log.time = g.s.done ? g.s.t : Infinity;
+  return log;
+}
+export const short = (x) => { const a = Math.abs(x); return a >= 1e9 ? (x / 1e9).toFixed(1) + 'B' : a >= 1e6 ? (x / 1e6).toFixed(1) + 'M' : a >= 1e3 ? (x / 1e3).toFixed(1) + 'K' : a >= 10 ? x.toFixed(0) : x.toFixed(2); };
+
+function act(g, st, R, log) {
+  const W = g.world;
+  if (E.shown(g, 'goal')) for (const r in W.goal.needs) if (E.payGoal(g, r)) return;
+  const ready = Object.keys(W.ideas).filter((i) => E.ideaState(g, i) === 'ready');
+  if (ready.length) return void E.buyIdea(g, ready[Math.floor(R() * ready.length)]);
+  const can = visible(g).filter((k) => W.things[k].buy && E.maxBuy(g, k) > 0);
+  if (!can.length) return;
+  if (!st.plan) { const k = can[Math.floor(R() * can.length)], mx = E.maxBuy(g, k); return void E.buy(g, k, mx < 10 ? 1 : R() < 0.5 ? 10 : Math.ceil(mx / 2)); }
+  const fresh = can.find((k) => !g.s.bought[k]); if (fresh) return void E.buy(g, fresh, 1);
+  const tg = targets(g), V = values(g, tg), H = st.horizon;
+  const wait = {}; for (const t of tg) if (t.type !== 'more' && t.type !== 'curious' && E.eta(g, t.cost) < 12) for (const r in t.cost) wait[r] = Math.max(wait[r] || 0, t.cost[r]);
+  let best = null, bs = 0;
+  for (const k of can) {
+    const mx = E.maxBuy(g, k); let n = mx >= 40 ? Math.ceil(mx / 3) : mx >= 10 ? Math.min(10, mx) : 1;
+    const cost = E.costOf(g, k, n); let c = 1e-6, blocked = false;
+    for (const [r, v] of Object.entries(cost)) {
+      if (wait[r] && E.have(g, r) - v < wait[r]) blocked = true;
+      const pr = W.things[r].make || W.things[r].crewPool ? n * Math.max(0, unitValue(g, r, V, H)) : v * ((V[r] || 0) / Math.max(20, H)) + v / Math.max(0.1, g.r.prod[r] || 0.1);
+      c += pr;
+    }
+    if (blocked) continue;
+    let val = n * unitValue(g, k, V, H);
+    if (W.things[k].crewPool) val = 1e6;
+    const s = val / c; if (s > bs) { bs = s; best = [k, n]; }
+  }
+  if (best && bs > 0.02 * st.theta) E.buy(g, best[0], best[1]);
+}

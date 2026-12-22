@@ -1,0 +1,364 @@
+// The simulator. No DOM in here: the phone UI, the tests and the playtest bots all drive this file.
+// A world is plain data (see docs/ENGINE.md).
+
+const num = (x) => (Number.isFinite(x) ? x : 0);
+
+export function createGame(world, opts = {}) {
+  const g = {
+    world,
+    perks: opts.perks || [], // list of effect objects
+    s: opts.save || {
+      w: world.id, t: 0, a: {}, seen: {}, up: {}, off: {}, goal: {}, shown: {}, log: [], gauge: {}, done: false,
+      twist: opts.twist || null, clicks: 0, bought: {},
+    },
+    m: null, r: null, events: [],
+  };
+  const s = g.s;
+  for (const k of ['a', 'seen', 'up', 'off', 'goal', 'shown', 'gauge', 'bought', 'hold']) s[k] ||= {};
+  s.log ||= [];
+  rebuild(g);
+  if (!opts.save) {
+    for (const [k, th] of Object.entries(world.things)) if (th.start) add(g, k, th.start);
+    for (const [k, v] of Object.entries(g.m.start)) if (world.things[k]) add(g, k, v);
+    if (world.intro) log(g, world.intro, 'story');
+  }
+  reveal(g);
+  g.r = rates(g);
+  return g;
+}
+
+export function log(g, text, kind = '') {
+  g.s.log.push({ t: Math.round(g.s.t), text, kind });
+  if (g.s.log.length > 80) g.s.log.shift();
+  g.events.push({ type: 'log', text, kind });
+}
+
+const EMPTY = () => ({ mul: {}, eat: {}, cost: {}, res: {}, cap: {}, grow: {}, syn: [], all: 1, ideas: 1, goal: 1, tap: 1,
+  start: {}, night: {}, phaseLen: {}, bothWays: false, gaugeWide: 0, show: {}, unlock: {} });
+
+export function applyEffect(m, e) {
+  if (!e) return;
+  for (const k of ['mul', 'eat', 'cost', 'res', 'cap', 'grow', 'phaseLen']) for (const [t, v] of Object.entries(e[k] || {})) m[k][t] = (m[k][t] ?? 1) * v;
+  for (const k of ['all', 'ideas', 'goal', 'tap']) if (e[k]) m[k] *= e[k];
+  if (e.syn) m.syn.push(...[].concat(e.syn));
+  for (const [t, v] of Object.entries(e.start || {})) m.start[t] = (m.start[t] || 0) + v;
+  // phase: {night:{pigeon:1}} overrides how much a thing works in a phase of the clock
+  for (const [p, o] of Object.entries(e.phase || {})) m.night[p] = { ...(m.night[p] || {}), ...o };
+  if (e.bothWays) m.bothWays = true;
+  if (e.gaugeWide) m.gaugeWide += e.gaugeWide;
+  for (const k of [].concat(e.show || [])) m.show[k] = true;
+}
+
+export function rebuild(g) {
+  const m = EMPTY();
+  for (const p of g.perks) applyEffect(m, p);
+  const tw = g.world.twists?.[g.s.twist];
+  if (tw) applyEffect(m, tw.do);
+  for (const [id, u] of Object.entries(g.world.ideas)) if (g.s.up[id]) applyEffect(m, u.do);
+  g.m = m;
+}
+
+export const have = (g, k) => g.s.a[k] || 0;
+// how many exist, counting a pool crew's members who are out on a job
+export const count = (g, k) => (g.world.things[k].crewPool ? headcount(g, k) : have(g, k));
+export function add(g, k, n) {
+  g.s.a[k] = Math.max(0, num((g.s.a[k] || 0) + n));
+  if (n > 0) g.s.seen[k] = (g.s.seen[k] || 0) + n;
+}
+
+export function meets(g, c) {
+  if (!c) return true;
+  for (const [k, v] of Object.entries(c.seen || {})) if ((g.s.seen[k] || 0) < v) return false;
+  for (const [k, v] of Object.entries(c.have || {})) if (have(g, k) < v) return false;
+  for (const u of c.up || []) if (!g.s.up[u]) return false;
+  if (c.any && !c.any.some((u) => g.s.up[u])) return false;
+  if (c.t && g.s.t < c.t) return false;
+  return true;
+}
+
+// ---- clock -------------------------------------------------------------
+export function phase(g) {
+  const c = g.world.clock;
+  if (!c) return null;
+  const lens = c.phases.map((p) => p.len * (g.m.phaseLen[p.id] ?? 1));
+  const total = lens.reduce((a, b) => a + b, 0);
+  let x = g.s.t % total;
+  for (let i = 0; i < lens.length; i++) {
+    if (x < lens[i]) return { ...c.phases[i], frac: x / lens[i], left: lens[i] - x, len: lens[i] };
+    x -= lens[i];
+  }
+  return { ...c.phases[0], frac: 0, left: lens[0], len: lens[0] };
+}
+const phaseMul = (g, ph, k, th) => {
+  if (!ph) return 1;
+  const o = g.m.night[ph.id];
+  return o?.[k] ?? o?.[th.kind] ?? ph.work?.[k] ?? ph.work?.[th.kind] ?? 1;
+};
+
+// ---- gauge: a value that wants to sit in a sweet spot -------------------
+export function gaugeTarget(g) {
+  const G = g.world.gauge;
+  let sup = 0, dem = G.base || 0;
+  for (const [k, v] of Object.entries(G.supply)) sup += v * have(g, k) * (g.m.mul[k] ?? 1) * (g.r?.thr?.[k] ?? 1);
+  for (const [k, v] of Object.entries(G.demand)) dem += v * count(g, k);
+  return dem > 0 ? sup / dem : 0;
+}
+export function gaugeMul(g, v = g.s.gauge.v ?? 1) {
+  const G = g.world.gauge;
+  if (!G) return 1;
+  const lo = G.sweet[0] - g.m.gaugeWide, hi = G.sweet[1] + g.m.gaugeWide;
+  if (v >= lo && v <= hi) return G.best;
+  if (v < lo) return G.low + (G.best - G.low) * Math.max(0, v / lo) ** 1.5;
+  return Math.max(G.low, G.best - (v - hi) * (G.best - G.low) * 1.2);
+}
+export const gaugeOn = (g) => !!g.world.gauge && meets(g, g.world.gauge.show);
+
+// ---- capacity and living stock -----------------------------------------
+export function capOf(g, k) {
+  const c = g.world.things[k].cap;
+  if (c == null) return Infinity;
+  let v = typeof c === 'number' ? c : c.base;
+  if (typeof c === 'object') for (const [b, n] of Object.entries(c.per || {})) v += n * have(g, b);
+  return v * (g.m.cap[k] ?? 1);
+}
+export function growth(g, k) {
+  const gr = g.world.things[k].grow;
+  if (!gr) return 0;
+  const a = Math.max(have(g, k), gr.min || 1), cap = capOf(g, k);
+  return gr.rate * (g.m.grow[k] ?? 1) * a * Math.max(0, 1 - a / cap);
+}
+
+const boostCache = new WeakMap();
+function boosters(W) {
+  if (!boostCache.has(W)) boostCache.set(W, Object.entries(W.things).filter(([, t]) => t.boost).map(([k, t]) => [k, t.boost]));
+  return boostCache.get(W);
+}
+// Living stock can be protected: eaters only take what is above the line the player drew.
+export const holdOf = (g, k) => (g.world.things[k].grow ? g.s.hold[k] ?? 0.1 : 0);
+export const spare = (g, k) => (g.world.things[k].grow ? Math.max(0, have(g, k) - holdOf(g, k) * capOf(g, k)) : have(g, k));
+
+// ---- production --------------------------------------------------------
+export function unitMul(g, k, ph = phase(g)) {
+  const th = g.world.things[k], m = g.m;
+  let x = (m.mul[k] ?? 1) * (m.mul[th.kind] ?? 1) * m.all * phaseMul(g, ph, k, th);
+  for (const y of m.syn) if (y.to === k || y.to === th.kind || y.to === 'all') x *= 1 + y.amt * Math.min(y.max ?? Infinity, y.log ? Math.log10(1 + have(g, y.per)) : have(g, y.per));
+  for (const [b, B] of boosters(g.world)) if (B.to.includes(k) || B.to.includes(th.kind)) x *= 1 + B.amt * have(g, b);
+  if (g.world.gauge && (th.pool || th.warm) && gaugeOn(g)) x *= gaugeMul(g);
+  return x;
+}
+export const outOf = (g, k, res, mul) => {
+  const th = g.world.things[k];
+  const d = g.world.things[res]?.drag;
+  let v = (th.make?.[res] || 0) * mul * (g.m.res[res] ?? 1);
+  if (d) v /= 1 + have(g, res) / d;
+  return v;
+};
+
+export function rates(g) {
+  const T = g.world.things, ph = phase(g);
+  const prod = {}, cons = {}, by = {}, thr = {}, mul = {}, want = {};
+  const last = g.r?.prod || {};
+  // what would everyone like to eat?
+  for (const k in T) {
+    const th = T[k], n = count(g, k);
+    if (!n || g.s.off[k]) continue;
+    if (th.eat) {
+      const pm = th.eatAlways ? 1 : phaseMul(g, ph, k, th);
+      for (const r in th.eat) want[r] = (want[r] || 0) + th.eat[r] * n * (g.m.eat[k] ?? 1) * (g.m.eat[r] ?? 1) * pm;
+    }
+    if (th.grow?.eats) for (const r in th.grow.eats) want[r] = (want[r] || 0) + th.grow.eats[r] * growth(g, k);
+  }
+  const ok = {};
+  for (const r in want) ok[r] = want[r] > 0 ? Math.min(1, (spare(g, r) + (have(g, r) >= holdOf(g, r) * capOf(g, r) ? last[r] || 0 : 0)) / want[r]) : 1;
+  for (const k in T) {
+    const th = T[k]; let f = 1;
+    for (const r in th.eat || {}) f = Math.min(f, ok[r] ?? 1);
+    for (const r in th.grow?.eats || {}) f = Math.min(f, ok[r] ?? 1);
+    thr[k] = f;
+  }
+  for (const k in T) {
+    const th = T[k], n = count(g, k);
+    mul[k] = unitMul(g, k, ph);
+    if (th.pool && T[th.pool].eat) mul[k] *= 0.4 + 0.6 * thr[th.pool];
+    if (th.grow && n >= 0 && (g.s.seen[k] || th.start)) {
+      const x = growth(g, k) * thr[k];
+      prod[k] = (prod[k] || 0) + x; (by[k] ||= {}).itself = x;
+      for (const r in th.grow.eats || {}) { cons[r] = (cons[r] || 0) + x * th.grow.eats[r]; (by[r] ||= {})[k] = -x * th.grow.eats[r]; }
+    }
+    if (th.rot && n) { const x = n * th.rot; cons[k] = (cons[k] || 0) + x; (by[k] ||= {}).rot = -x; }
+    if (!n || g.s.off[k]) continue;
+    for (const r in th.make || {}) {
+      const x = outOf(g, k, r, mul[k]) * n * thr[k];
+      if (!x) continue;
+      prod[r] = (prod[r] || 0) + x; (by[r] ||= {})[k] = x;
+    }
+    const pm = th.eatAlways ? 1 : phaseMul(g, ph, k, th);
+    for (const r in th.eat || {}) {
+      const x = th.eat[r] * n * (g.m.eat[k] ?? 1) * (g.m.eat[r] ?? 1) * pm * thr[k];
+      cons[r] = (cons[r] || 0) + x; (by[r] ||= {})[k] = ((by[r] || {})[k] || 0) - x;
+    }
+  }
+  const net = {};
+  for (const k in T) net[k] = (prod[k] || 0) - (cons[k] || 0);
+  return { prod, cons, net, by, thr, mul, ph };
+}
+
+export function step(g, dt) {
+  if (g.s.done) return;
+  const before = g.r?.ph?.id;
+  g.r = rates(g);
+  for (const k in g.r.net) {
+    const d = g.r.net[k] * dt;
+    if (!d) continue;
+    const cap = capOf(g, k);
+    const a = have(g, k);
+    if (d > 0) add(g, k, Math.max(0, Math.min(d, cap - a))); else add(g, k, d);
+    if (g.world.things[k].grow?.min && have(g, k) < g.world.things[k].grow.min && g.s.seen[k]) g.s.a[k] = g.world.things[k].grow.min;
+  }
+  if (g.world.gauge) {
+    const v = g.s.gauge.v ?? 1;
+    g.s.gauge.v = v + (gaugeTarget(g) - v) * Math.min(1, dt / (g.world.gauge.lag || 6));
+  }
+  g.s.t += dt;
+  if (g.r.ph && before && before !== g.r.ph.id) g.events.push({ type: 'phase', id: g.r.ph.id });
+  reveal(g);
+}
+
+// ---- things that appear as you go ----------------------------------------
+export function reveal(g) {
+  const W = g.world, sh = g.s.shown;
+  const seen = (key, name, cond, msg) => {
+    if (sh[key] || !cond) return;
+    sh[key] = g.s.t || 0.01;
+    g.events.push({ type: 'reveal', key, name });
+    if (msg) log(g, msg, 'new');
+  };
+  for (const [k, th] of Object.entries(W.things)) {
+    const byShow = th.show ? meets(g, th.show) : !th.buy && !th.pool ? (g.s.seen[k] || 0) > 0 : true;
+    seen('thing.' + k, th.name, byShow || g.m.show[k], th.found);
+  }
+  for (const [k, u] of Object.entries(W.ideas)) seen('idea.' + k, u.name, meets(g, u.show) && ideasOpen(g), null);
+  if (W.goal) seen('goal', W.goal.name, meets(g, W.goal.show), W.goal.found);
+  if (W.gauge) seen('gauge', W.gauge.name, meets(g, W.gauge.show), W.gauge.found);
+  for (const [i, b] of (W.beats || []).entries()) if (!sh['beat.' + i] && meets(g, b.when)) { sh['beat.' + i] = g.s.t || 0.01; log(g, b.text, 'story'); }
+}
+export const ideasOpen = (g) => meets(g, g.world.ideasShow);
+export const shown = (g, key) => !!g.s.shown[key];
+
+// ---- buying ---------------------------------------------------------------
+// cost entry: {flat:n} the same each time · number n: n, 2n, 3n… · {b,s}: b + s·owned · {b,x}: b · x^owned
+const SCALE = (g, k) => (g.m.cost[k] ?? 1) * (g.m.cost[g.world.things[k].kind] ?? 1);
+export function costOf(g, k, n = 1) {
+  const th = g.world.things[k], o = Math.floor(count(g, k) + 1e-9), out = {}, sc = SCALE(g, k);
+  for (const [r, c] of Object.entries(th.buy || {})) {
+    let v;
+    if (typeof c === 'number') v = c * (n * o + (n * (n + 1)) / 2);
+    else if (c.flat != null) { out[r] = c.flat * n; continue; }
+    else if (c.x) v = (c.b * c.x ** o * (c.x ** n - 1)) / (c.x - 1);
+    else v = c.b * n + c.s * (n * o + (n * (n - 1)) / 2);
+    out[r] = Math.ceil(v * sc);
+  }
+  return out;
+}
+export const canPay = (g, cost) => Object.entries(cost).every(([r, v]) => have(g, r) + 1e-9 >= v);
+export function maxBuy(g, k) {
+  const th = g.world.things[k];
+  if (th.pool) return Math.floor(have(g, th.pool) + 1e-9);
+  if (!canPay(g, costOf(g, k, 1))) return 0;
+  let lo = 1, hi = 2;
+  while (hi < 1e12 && canPay(g, costOf(g, k, hi))) { lo = hi; hi *= 2; }
+  while (hi - lo > 1) { const mid = Math.floor((lo + hi) / 2); if (canPay(g, costOf(g, k, mid))) lo = mid; else hi = mid; }
+  return lo;
+}
+export function buy(g, k, n = 1) {
+  const th = g.world.things[k];
+  if (!shown(g, 'thing.' + k) || n < 1) return 0;
+  if (th.pool) return assign(g, k, n);
+  n = Math.min(n, maxBuy(g, k));
+  if (n < 1) return 0;
+  for (const [r, v] of Object.entries(costOf(g, k, n))) add(g, r, -v);
+  const first = !g.s.bought[k];
+  g.s.bought[k] = (g.s.bought[k] || 0) + n;
+  add(g, k, n * (th.gives || 1));
+  if (th.also) for (const [r, v] of Object.entries(th.also)) add(g, r, v * n);
+  if (first && th.first) log(g, th.first);
+  g.events.push({ type: 'buy', k, n });
+  reveal(g); g.r = rates(g);
+  return n;
+}
+// pool jobs: move people between the idle pool and a job, free and instant. n<0 sends them back.
+export function assign(g, k, n) {
+  const p = g.world.things[k].pool;
+  n = n > 0 ? Math.min(n, Math.floor(have(g, p) + 1e-9)) : -Math.min(-n, have(g, k));
+  if (!n) return 0;
+  g.s.a[p] = have(g, p) - n; g.s.a[k] = have(g, k) + n;
+  if (n > 0) g.s.seen[k] = Math.max(g.s.seen[k] || 0, g.s.a[k]);
+  if (n > 0 && !g.s.bought[k]) { g.s.bought[k] = 1; if (g.world.things[k].first) log(g, g.world.things[k].first); }
+  g.events.push({ type: 'assign', k, n });
+  reveal(g); g.r = rates(g);
+  return n;
+}
+export const headcount = (g, p) => Object.entries(g.world.things).reduce((s, [k, th]) => s + (k === p || th.pool === p ? have(g, k) : 0), 0);
+export function toggle(g, k) { if (g.s.off[k]) delete g.s.off[k]; else g.s.off[k] = 1; g.r = rates(g); }
+
+export const ideaCost = (g, id) => Object.fromEntries(Object.entries(g.world.ideas[id].cost).map(([r, v]) => [r, Math.ceil(v * g.m.ideas)]));
+export function ideaState(g, id) {
+  const u = g.world.ideas[id];
+  if (g.s.up[id]) return 'done';
+  if (!shown(g, 'idea.' + id)) return 'hidden';
+  if (u.or && !g.m.bothWays && [].concat(u.or).some((o) => g.s.up[o])) return 'closed';
+  return canPay(g, ideaCost(g, id)) ? 'ready' : 'open';
+}
+export function buyIdea(g, id) {
+  if (ideaState(g, id) !== 'ready') return false;
+  for (const [r, v] of Object.entries(ideaCost(g, id))) add(g, r, -v);
+  g.s.up[id] = g.s.t || 0.01;
+  rebuild(g);
+  for (const [k, v] of Object.entries(g.world.ideas[id].do?.give || {})) add(g, k, v);
+  log(g, g.world.ideas[id].after || g.world.ideas[id].name + '.', 'idea');
+  g.events.push({ type: 'idea', id });
+  reveal(g); g.r = rates(g);
+  return true;
+}
+
+export function tapGain(g, id) {
+  const tp = g.world.taps[id], out = {};
+  for (const [r, v] of Object.entries(tp.gives)) out[r] = v * g.m.tap * (g.m.res[r] ?? 1);
+  return out;
+}
+export const tapShown = (g, id) => meets(g, g.world.taps[id].show) && !(g.world.taps[id].until && meets(g, g.world.taps[id].until));
+export const canTap = (g, id) => Object.entries(g.world.taps[id].cost || {}).every(([r, v]) => spare(g, r) >= v);
+export function tap(g, id) {
+  const tp = g.world.taps[id];
+  if (!tapShown(g, id)) return null;
+  if (tp.cost) { if (!canTap(g, id)) return null; for (const [r, v] of Object.entries(tp.cost)) add(g, r, -v); }
+  const out = tapGain(g, id);
+  for (const [r, v] of Object.entries(out)) add(g, r, Math.min(v, Math.max(0, capOf(g, r) - have(g, r))));
+  g.s.clicks++;
+  reveal(g);
+  return out;
+}
+
+export const goalNeed = (g, r) => Math.ceil(g.world.goal.needs[r] * g.m.goal);
+export function payGoal(g, r) {
+  if (!shown(g, 'goal') || g.s.goal[r] || have(g, r) < goalNeed(g, r)) return false;
+  if (!g.world.goal.keep?.includes(r)) add(g, r, -goalNeed(g, r));
+  g.s.goal[r] = g.s.t;
+  const parts = Object.keys(g.world.goal.needs), left = parts.filter((p) => !g.s.goal[p]);
+  if (g.world.goal.parts?.[r]) log(g, g.world.goal.parts[r], 'goal');
+  g.events.push({ type: 'goal', r, left: left.length });
+  if (!left.length) { g.s.done = true; log(g, g.world.goal.end, 'story'); g.events.push({ type: 'done' }); }
+  return true;
+}
+
+// seconds until a cost can be paid at current income, Infinity if never
+export function eta(g, cost) {
+  let w = 0;
+  for (const [r, v] of Object.entries(cost)) {
+    const miss = v - have(g, r);
+    if (miss <= 0) continue;
+    if (v > capOf(g, r) || !(g.r.net[r] > 1e-9)) return Infinity;
+    w = Math.max(w, miss / g.r.net[r]);
+  }
+  return w;
+}
