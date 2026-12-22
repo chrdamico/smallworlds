@@ -10,7 +10,6 @@ export default {
     { id: 'day', name: 'Day', len: 45, work: { rat: 0.1 } },
     { id: 'night', name: 'Night', len: 30, work: { bird: 0.3 } },
   ] },
-  powers: { turn: { name: 'Turn the sky', icon: '🌗', cool: 40, flip: true } },
   space: { name: 'perches', one: 'perch', icon: '🏠', base: 16, per: { roof: 10 }, use: { bird: 1 } },
   kinds: { stuff: 'Pile', roof: 'Roofs', bird: 'Flock', rat: 'Night shift', machine: 'Contraptions' },
   things: {

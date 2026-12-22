@@ -22,3 +22,4 @@ A world is one data file in `public/js/worlds/`, listed in `index.js`. No code i
 - `tempo`: speed of everything made, used and grown. The one number to turn when a world is too fast or slow
 - `ring`: `{tab, base, start, grow, floor, love, hate, lands: {id: {name, icon, color, loves, hates, show}}}`; things with `land: id` work times the strength of that land. Effects: `slots`, `love`, `sprout`
 - `market`: `{coin, mail, name, show, period, back, fade, goods: {id: {price, mail}}}`; things with `sell: n` sell what is in the window, after workers took what they need. Effects: `worth: {all}`, `fade`, `crave`, `windows`
+- Effect `rush: {turn: [secs, x], idea: [secs, x]}`: everybody works x times as fast for a moment after a change of phase or place, or after a new idea

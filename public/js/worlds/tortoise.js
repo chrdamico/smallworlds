@@ -19,7 +19,6 @@ export default {
     bones: { name: 'Old Shells', icon: '🦴', good: 'amber', len: 32, show: { up: ['elders'] }, work: { picker: 0.06, cutter: 0.06, mason: 1, peddler: 0.03, teller: 4.5, seeker: 5.4 }, first: 'Huge empty shells, half in the sand. There are chimneys on them.' },
     town: { name: 'Other Town', icon: '🐢', good: 'everything, a little', len: 40, show: { up: ['meet'] }, work: { crew: 2.2, machine: 1.5 }, first: 'Another tortoise, and another town on it. Everyone waves. Then everyone talks at once.' },
   } },
-  powers: { whistle: { name: 'Whistle', icon: '📯', cool: 30, go: true } },
   space: { name: 'plots', one: 'plot', icon: '🏘️', base: 20, per: { plate: 6 }, use: { crew: 1, machine: 3 } },
   kinds: { stuff: 'Stores', shell: 'The tortoise', crew: 'Townsfolk', machine: 'Workshops' },
   things: {

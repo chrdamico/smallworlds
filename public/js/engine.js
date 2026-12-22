@@ -41,7 +41,7 @@ export function log(g, text, kind = '') {
 const EMPTY = () => ({ mul: {}, eat: {}, cost: {}, res: {}, cap: {}, grow: {}, syn: [], all: 1, ideas: 1, goal: 1, tap: 1,
   start: {}, night: {}, phaseLen: {}, bothWays: false, gaugeWide: 0, show: {}, forks: 0,
   flag: {}, gives: {}, know: [], powers: [], burst: 0, makes: {},
-  worth: {}, fade: 1, crave: 1, windows: 0, slots: 0, love: 0, sprout: 1 });
+  worth: {}, fade: 1, crave: 1, rush: {}, windows: 0, slots: 0, love: 0, sprout: 1 });
 
 export function applyEffect(m, e) {
   if (!e) return;
@@ -55,6 +55,7 @@ export function applyEffect(m, e) {
   m.know.push(...[].concat(e.know || [])); m.powers.push(...[].concat(e.power || []));
   if (e.burst) m.burst += e.burst; // seconds of work, paid out whenever the phase or place changes
   for (const [k, o] of Object.entries(e.makes || {})) m.makes[k] = { ...(m.makes[k] || {}), ...o }; // a thing that makes something by just being there
+  for (const [k, v] of Object.entries(e.rush || {})) m.rush[k] = v; // {turn|idea: [seconds, ×]}: everybody hurries for a moment, by itself
   for (const k of ['windows', 'slots', 'love']) if (e[k]) m[k] += e[k];
   if (e.bothWays) m.bothWays = true;
   if (e.forks) m.forks += e.forks;
@@ -177,7 +178,7 @@ export function gaugeTarget(g) {
 export function gaugeMul(g, v = g.s.gauge.v ?? 1) {
   const G = g.world.gauge;
   if (!G) return 1;
-  if (g.m.flag.dragon) return 1 + (G.best - 1) * 1.4;
+  if (g.m.flag.dragon) return 1 + (G.best - 1) * 1.15;
   const lo = G.sweet[0] - g.m.gaugeWide, hi = G.sweet[1] + g.m.gaugeWide;
   if (v >= lo && v <= hi) return G.best;
   if (v < lo) return G.low + (G.best - G.low) * Math.max(0, v / lo) ** 1.5;
@@ -232,13 +233,16 @@ export function dismiss(g, k, n) { n = Math.min(n, Math.floor(have(g, k)) - 1); 
 
 // ---- production --------------------------------------------------------
 const per = (g, p) => (p === '@ideas' ? Object.keys(g.s.up).length : have(g, p));
+export function rush(g, why) { const r = g.m.rush[why]; if (r) (g.s.rush ||= {})[why] = g.s.t + r[0]; }
+export const rushMul = (g) => { let x = 1; for (const w in g.m.rush) if ((g.s.rush?.[w] ?? 0) > g.s.t) x *= g.m.rush[w][1]; return x; };
 export function unitMul(g, k, ph = phase(g)) {
   const th = g.world.things[k], m = g.m;
   let x = (m.mul[k] ?? 1) * (m.mul[th.kind] ?? 1) * m.all * phaseMul(g, ph, k, th);
   for (const y of m.syn) if (y.to === k || y.to === th.kind || y.to === 'all') x *= 1 + y.amt * Math.min(y.max ?? Infinity, y.log ? Math.log10(1 + per(g, y.per)) : per(g, y.per));
   for (const [b, B] of boosters(g.world)) if (B.to.includes(k) || B.to.includes(th.kind)) x *= 1 + B.amt * have(g, b);
+  x *= rushMul(g);
   if (th.land && g.s.ring) x *= landMul(g, th.land);
-  if (g.m.flag.mix && th.kind === 'folk') x *= 1 + 0.07 * new Set(g.s.ring.map((f) => f.l).filter(Boolean)).size;
+  if (g.m.flag.mix && th.kind === 'folk') x *= 1 + 0.05 * new Set(g.s.ring.map((f) => f.l).filter(Boolean)).size;
   if (g.world.gauge && (th.pool || th.warm) && gaugeOn(g)) x *= gaugeMul(g);
   return x;
 }
@@ -313,6 +317,7 @@ export function step(g, dt) {
   const before = g.r?.ph?.id;
   if (g.s.buff && g.s.t >= g.s.buff.until) { delete g.s.buff; rebuild(g); }
   g.r = rates(g);
+  if (before && g.r.ph && before !== g.r.ph.id) rush(g, 'turn');
   if (g.m.burst && before && g.r.ph && before !== g.r.ph.id) burst(g, g.m.burst);
   let free = g.world.space ? space(g).free : 0;
   for (const k in g.r.net) {
@@ -459,6 +464,7 @@ export function buyIdea(g, id) {
   rebuild(g);
   for (const [k, v] of Object.entries(g.world.ideas[id].do?.give || {})) add(g, k, v);
   log(g, g.world.ideas[id].after || g.world.ideas[id].name + '.', 'idea');
+  rush(g, 'idea');
   g.events.push({ type: 'idea', id });
   reveal(g); g.r = rates(g);
   return true;

@@ -3,7 +3,7 @@
 Christian, 22 Dec 2026: no more hourly sessions. Change things only when he gives feedback or asks.
 
 ## 22 Dec 2026: softer prestige, slower worlds, two new worlds
-Keepsakes: 4 sparks each, all one level, only one bottom step at a time, weaker numbers; all purchases refunded (`TREE` in store.js). Finishing pays 5 every time.
+Keepsakes: 4 sparks each, all one level, much weaker numbers, no buttons any more (sky and whistle became `rush`: everyone ×2 for a moment, by itself); all purchases refunded (`TREE` in store.js). Finishing pays 5 every time.
 `tempo` per world slows every flow evenly; worlds are ~35 min, stars at 40 and 30.
 Pocket Planet: fields in a circle, neighbours love or bother each other (`ring`). The Weather Shop: a window whose goods get cheaper while they sell, moods and longings (`market`).
 

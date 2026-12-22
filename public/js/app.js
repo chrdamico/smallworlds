@@ -1,6 +1,6 @@
 import * as E from './engine.js';
 import { WORLDS, byId } from './worlds/index.js';
-import { perksOf, perkEffects, branchesOf, canTake, spent, rival } from './perks.js';
+import { perksOf, perkEffects, branchesOf, canTake, spent } from './perks.js';
 import { paintMap, hit, held, graph } from './map.js';
 import { num, signed, time } from './fmt.js';
 import { paint, bowls, bowlRect } from './strips.js';
@@ -57,7 +57,7 @@ let picked = {}; // which keepsake is open, per world
 function again(w) { // one world: play, hills or twists, the keepsake tree
   const rec = (meta.worlds[w.id] ||= S.blank()), run = meta.runs[w.id], have = S.sparks(meta, w.id), all = perksOf(w.id), rolls = w.rolls && rec.best;
   const n = el(`<div><h3>${w.emoji} ${esc(w.name)}</h3><p class="dim">${rec.best ? `Your best is ${time(rec.best)}. ` : ''}★★ under ${w.pars[0]} minutes, ★★★ under ${w.pars[1]}.</p><button class="wide main" id="go">${run ? `Continue · ${time(run.t)} in` : rec.best ? 'Play again' : 'Play'}</button><div id="hl"></div>
-    <h3 style="margin-top:20px">Keepsakes <span style="color:var(--accent)">✦ ${have}</span></h3><p class="dim">Only for ${esc(w.name)}${run ? ', from the next start' : ''}. Every step costs the same. The bottom row is the strongest, and you can own only one of it.</p><div class="tree"></div><div class="node"></div><div id="tw"></div></div>`);
+    <h3 style="margin-top:20px">Keepsakes <span style="color:var(--accent)">✦ ${have}</span></h3><p class="dim">Only for ${esc(w.name)}${run ? ', from the next start' : ''}. Every step costs the same. The bottom row is the strongest.</p><div class="tree"></div><div class="node"></div><div id="tw"></div></div>`);
   if (rolls && !run) $('#go', n).remove(); else $('#go', n).onclick = () => start(w.id, !!run);
   if (rolls) { // choose one of three random hills; the offer changes only when one is finished
     const box = $('#hl', n); if (run) box.append(el('<p class="dim" style="margin-top:12px">Or drop this game and start another hill:</p>')); else box.append(el(`<p class="dim">${esc(w.rolls.intro)}</p>`));
@@ -71,7 +71,7 @@ function again(w) { // one world: play, hills or twists, the keepsake tree
     tree.append(col);
   }
   const p = all[cur], l = rec.perks[cur] || 0, full = l >= p.max, can = canTake(w.id, rec.perks, cur), c = p.cost(l), pay = can && have >= c, box = $('.node', n);
-  box.append(el(`<div class="card perk"><div class="info"><span class="nm">${p.icon} ${esc(p.name)}<b>${p.max > 1 ? l + '/' + p.max : ''}</b></span><span class="fx">${esc(p.desc)}</span>${!full && !can ? `<span class="fx bad">${rival(w.id, rec.perks, cur) ? `Only one bottom keepsake at a time, and you have ${esc(all[rival(w.id, rec.perks, cur)].name)}.` : `Needs ${esc(all[p.needs].name)} first.`}</span>` : p.last && !full ? '<span class="fx">You can own only one from the bottom row.</span>' : ''}</div><button class="buy ${pay ? '' : 'no'}">${full ? 'Yours' : '✦ ' + c}</button></div>`));
+  box.append(el(`<div class="card perk"><div class="info"><span class="nm">${p.icon} ${esc(p.name)}<b>${p.max > 1 ? l + '/' + p.max : ''}</b></span><span class="fx">${esc(p.desc)}</span>${!full && !can ? `<span class="fx bad">Needs ${esc(all[p.needs].name)} first.</span>` : ''}</div><button class="buy ${pay ? '' : 'no'}">${full ? 'Yours' : '✦ ' + c}</button></div>`));
   const redo = () => { const y = sheet.firstChild.scrollTop; again(w); sheet.firstChild.scrollTop = y; };
   $('.buy', box).onclick = () => { if (!pay) return; rec.perks[cur] = l + 1; rec.pv = (rec.pv || 0) + 1; save(); hub(); again(w); sheet.firstChild.scrollTop = 1e4; const t = $('.tree', sheet); if (t) t.scrollIntoView({ block: 'center' }); };
   if (spent(w.id, rec.perks)) { const b = el('<button class="wide quiet">Take all of them back and choose again (free)</button>'); b.onclick = () => { rec.perks = {}; rec.pv = (rec.pv || 0) + 1; save(); hub(); again(w); }; box.append(b); }
@@ -243,6 +243,7 @@ function refresh() {
   for (const [k, R] of Object.entries(refs.stock)) { const n = g.r.net[k] || 0, c = E.capOf(g, k), full = c < Infinity && E.have(g, k) >= c * 0.995; setT(R.n, num(E.have(g, k)) + (T(k).unit || '')); setH(R.s, `${esc(T(k).name)} <em class="${n < -0.005 ? 'bad' : n > 0.005 ? 'good' : ''}">${full ? 'full' : Math.abs(n) > 0.005 ? signed(n) : ''}</em>`); R.b.classList.toggle('full', full); }
   if (refs.space) { const s = E.space(g), full = s.free < 1; setT(refs.space.n, `${num(s.used)}/${num(s.room)}`); setH(refs.space.s, full ? `${W.space.name} <em class="bad">full</em>` : W.space.name); refs.space.b.classList.toggle('full', full); }
   for (const b of document.querySelectorAll('.powers button')) { const p = E.powerOf(g, b._p), w8 = E.powerWait(g, b._p), on = (g.s.buff?.id === b._p && g.s.t < g.s.buff.until) || (p.free && g.s.free); b.classList.toggle('no', w8 > 0 && !on); b.classList.toggle('live', !!on); setT(b.lastChild, `${p.icon} ${on ? (p.free ? 'Next one is free' : Math.ceil(g.s.buff.until - g.s.t) + 's') : w8 > 0 ? time(w8) : p.name}`); b.firstChild.style.width = 100 * (1 - w8 / p.cool) + '%'; }
+  $('.top').classList.toggle('rush', E.rushMul(g) > 1);
   if (W.road) roadRow(); if (W.feed) feedRow(); if (W.market) marketRow(); if (W.ring) { badge('ring', g.s.ring.filter((f) => !f.l).length); if (tab === 'ring') ringLive(); }
   if (tab === 'map') setH(refs.map.cap, mapText());
   const last = g.s.log[g.s.log.length - 1]; if (last) setT($('.ticker span'), last.text);
