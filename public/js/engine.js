@@ -18,12 +18,15 @@ export function createGame(world, opts = {}) {
   s.log ||= [];
   rebuild(g);
   if (world.road && !s.road) { s.road = { seed: opts.seed || 1, i: 0, at: world.road.start, t: 0, next: [], pick: null }; s.road.next = forks(g); }
+  if (world.market && !s.mk) s.mk = { seed: opts.seed || 1, on: [], p: {} };
+  if (world.ring && !s.ring) s.ring = world.ring.start.map((l) => ({ l, a: l ? 1 : 0 }));
   if (!opts.save) {
     if (g.m.know.length) { for (const id of g.m.know) if (world.ideas[id]) s.up[id] = 0.01; rebuild(g); }
     for (const [k, th] of Object.entries(world.things)) if (th.start) add(g, k, th.start);
     for (const [k, v] of Object.entries(g.m.start)) if (world.things[k]) add(g, k, v);
     if (world.intro) log(g, world.intro, 'story');
   }
+  if (s.ring) fields(g);
   reveal(g);
   g.r = rates(g);
   return g;
@@ -37,12 +40,13 @@ export function log(g, text, kind = '') {
 
 const EMPTY = () => ({ mul: {}, eat: {}, cost: {}, res: {}, cap: {}, grow: {}, syn: [], all: 1, ideas: 1, goal: 1, tap: 1,
   start: {}, night: {}, phaseLen: {}, bothWays: false, gaugeWide: 0, show: {}, forks: 0,
-  flag: {}, gives: {}, know: [], powers: [], burst: 0, makes: {} });
+  flag: {}, gives: {}, know: [], powers: [], burst: 0, makes: {},
+  worth: {}, fade: 1, crave: 1, windows: 0, slots: 0, love: 0, sprout: 1 });
 
 export function applyEffect(m, e) {
   if (!e) return;
-  for (const k of ['mul', 'eat', 'cost', 'res', 'cap', 'grow', 'phaseLen', 'gives']) for (const [t, v] of Object.entries(e[k] || {})) m[k][t] = (m[k][t] ?? 1) * v;
-  for (const k of ['all', 'ideas', 'goal', 'tap']) if (e[k]) m[k] *= e[k];
+  for (const k of ['mul', 'eat', 'cost', 'res', 'cap', 'grow', 'phaseLen', 'gives', 'worth']) for (const [t, v] of Object.entries(e[k] || {})) m[k][t] = (m[k][t] ?? 1) * v;
+  for (const k of ['all', 'ideas', 'goal', 'tap', 'fade', 'crave', 'sprout']) if (e[k]) m[k] *= e[k];
   if (e.syn) m.syn.push(...[].concat(e.syn));
   for (const [t, v] of Object.entries(e.start || {})) m.start[t] = (m.start[t] || 0) + v;
   // phase: {night:{pigeon:1}} overrides how much a thing works in a phase of the clock
@@ -51,6 +55,7 @@ export function applyEffect(m, e) {
   m.know.push(...[].concat(e.know || [])); m.powers.push(...[].concat(e.power || []));
   if (e.burst) m.burst += e.burst; // seconds of work, paid out whenever the phase or place changes
   for (const [k, o] of Object.entries(e.makes || {})) m.makes[k] = { ...(m.makes[k] || {}), ...o }; // a thing that makes something by just being there
+  for (const k of ['windows', 'slots', 'love']) if (e[k]) m[k] += e[k];
   if (e.bothWays) m.bothWays = true;
   if (e.forks) m.forks += e.forks;
   if (e.gaugeWide) m.gaugeWide += e.gaugeWide;
@@ -68,6 +73,8 @@ export function rebuild(g) {
   g.m = m;
 }
 
+// tempo: how fast this world runs. Scales everything made, used and grown alike, so nothing else shifts.
+export const tempo = (g) => g.world.tempo ?? 1;
 export const have = (g, k) => g.s.a[k] || 0;
 // how many exist, counting a pool crew's members who are out on a job
 export const count = (g, k) => (g.world.things[k].crewPool ? headcount(g, k) : have(g, k));
@@ -130,6 +137,35 @@ const phaseMul = (g, ph, k, th) => {
   return o?.[k] ?? o?.[th.kind] ?? ph.work?.[k] ?? ph.work?.[th.kind] ?? 1;
 };
 
+// ---- ring: a round planet with a few fields. Neighbours help or bother each other ----
+export function fields(g) { const n = Math.max(3, g.world.ring.base + g.m.slots), r = g.s.ring; while (r.length < n) r.push({ l: null, a: 0 }); return r; }
+export const landsOpen = (g) => Object.keys(g.world.ring.lands).filter((l) => meets(g, g.world.ring.lands[l].show));
+export function fieldPower(g, i, ring = g.s.ring, ripe = false) {
+  const R = g.world.ring, f = ring[i]; if (!f?.l) return 0; let x = 1; const n = ring.length, D = R.lands[f.l];
+  for (const j of [(i + n - 1) % n, (i + 1) % n]) { const o = ring[j].l; if (!o || j === i) continue; if (D.loves.includes(o)) x += R.love + g.m.love; if (D.hates.includes(o)) x -= R.hate / 2; }
+  return Math.max(0.2, x) * (ripe ? 1 : 0.15 + 0.85 * f.a);
+}
+export const landMul = (g, l, ring = g.s.ring, ripe = false) => ring.reduce((s, f, i) => s + (f.l === l ? fieldPower(g, i, ring, ripe) : 0), g.world.ring.floor);
+export function setLand(g, i, l) { const f = g.s.ring[i]; if (!f || f.l === l || !landsOpen(g).includes(l)) return false; g.s.ring[i] = { l, a: 0 }; g.r = rates(g); g.events.push({ type: 'land', i, l }); return true; }
+
+// ---- market: a shop window. What is sold gets cheaper, what rests recovers, and every good has its moments ----
+export const marketOpen = (g) => !!g.world.market && !!g.s.shown.market;
+export const goodsOpen = (g) => Object.keys(g.world.market.goods).filter((k) => shown(g, 'thing.' + k));
+export const windows = (g) => 1 + g.m.windows;
+export const inWindow = (g) => g.s.mk.on.filter((k) => shown(g, 'thing.' + k)).slice(-windows(g));
+// tapping what is on sale takes it out: that is how you save something up
+export function takeOut(g, k) { g.s.mk.on = inWindow(g).filter((x) => x !== k); g.s.mk.touched = 1; g.r = rates(g); }
+export function putInWindow(g, k) { const m = g.s.mk; if (!goodsOpen(g).includes(k)) return; m.touched = 1; m.on = inWindow(g).filter((x) => x !== k); m.on.push(k); m.on = m.on.slice(-windows(g)); g.r = rates(g); }
+// what people are ready to pay when they have not seen it for a while: a slow mood per good, sometimes a longing
+export function wish(g, k) { const M = g.world.market, j = Object.keys(M.goods).indexOf(k), i = Math.floor(g.s.t / M.period + j * 0.37), x = dice(g.s.mk.seed + i * 131, j + 1); return x < 0.18 ? { v: 2.2 * g.m.crave, mood: 'longing' } : x < 0.36 ? { v: 0.6, mood: 'bored' } : { v: 0.85 + 0.45 * dice(g.s.mk.seed + i * 17, j + 60), mood: '' }; }
+export const priceOf = (g, k) => g.world.market.goods[k].price * (g.m.worth[k] ?? 1) * (g.m.worth.all ?? 1) * (g.s.mk.p[k] ?? 1);
+export function sellCap(g, ph) { let c = 0; for (const k in g.world.things) { const s = g.world.things[k].sell; if (s && have(g, k) && !g.s.off[k]) c += s * tempo(g) * have(g, k) * unitMul(g, k, ph); } return c; }
+function trade(g, dt) {
+  const M = g.world.market, on = inWindow(g), p = g.s.mk.p; if (!marketOpen(g)) return;
+  if (!on.length && !g.s.mk.touched) { const k = goodsOpen(g)[0]; if (k) g.s.mk.on = [k]; }
+  for (const k of goodsOpen(g)) { let x = p[k] ?? 1; x += ((wish(g, k).v - x) * dt) / M.back; if (on.includes(k)) x -= x * M.fade * g.m.fade * (g.r.sold?.[k]?.f ?? 0) * dt; p[k] = Math.max(0.2, x); }
+}
+
 // ---- gauge: a value that wants to sit in a sweet spot -------------------
 export function gaugeTarget(g) {
   const G = g.world.gauge;
@@ -141,7 +177,7 @@ export function gaugeTarget(g) {
 export function gaugeMul(g, v = g.s.gauge.v ?? 1) {
   const G = g.world.gauge;
   if (!G) return 1;
-  if (g.m.flag.dragon) return 1 + (G.best - 1) * 2;
+  if (g.m.flag.dragon) return 1 + (G.best - 1) * 1.4;
   const lo = G.sweet[0] - g.m.gaugeWide, hi = G.sweet[1] + g.m.gaugeWide;
   if (v >= lo && v <= hi) return G.best;
   if (v < lo) return G.low + (G.best - G.low) * Math.max(0, v / lo) ** 1.5;
@@ -168,7 +204,7 @@ export function growth(g, k) {
   const gr = g.world.things[k].grow;
   if (!gr) return 0;
   const a = Math.max(have(g, k), gr.min || 1), cap = capOf(g, k);
-  return gr.rate * (g.m.grow[k] ?? 1) * (fed(g, k)?.grow ?? 1) * a * Math.max(0, 1 - a / cap);
+  return gr.rate * tempo(g) * (g.m.grow[k] ?? 1) * (fed(g, k)?.grow ?? 1) * a * Math.max(0, 1 - a / cap);
 }
 
 const boostCache = new WeakMap();
@@ -201,13 +237,15 @@ export function unitMul(g, k, ph = phase(g)) {
   let x = (m.mul[k] ?? 1) * (m.mul[th.kind] ?? 1) * m.all * phaseMul(g, ph, k, th);
   for (const y of m.syn) if (y.to === k || y.to === th.kind || y.to === 'all') x *= 1 + y.amt * Math.min(y.max ?? Infinity, y.log ? Math.log10(1 + per(g, y.per)) : per(g, y.per));
   for (const [b, B] of boosters(g.world)) if (B.to.includes(k) || B.to.includes(th.kind)) x *= 1 + B.amt * have(g, b);
+  if (th.land && g.s.ring) x *= landMul(g, th.land);
+  if (g.m.flag.mix && th.kind === 'folk') x *= 1 + 0.07 * new Set(g.s.ring.map((f) => f.l).filter(Boolean)).size;
   if (g.world.gauge && (th.pool || th.warm) && gaugeOn(g)) x *= gaugeMul(g);
   return x;
 }
 export const outOf = (g, k, res, mul) => {
   const th = g.world.things[k];
   const d = g.world.things[res]?.drag;
-  let v = (th.make?.[res] || 0) * mul * (g.m.res[res] ?? 1);
+  let v = (th.make?.[res] || 0) * tempo(g) * mul * (g.m.res[res] ?? 1);
   if (d) v /= 1 + have(g, res) / d;
   return v;
 };
@@ -222,10 +260,11 @@ export function rates(g) {
     if (!n || g.s.off[k]) continue;
     if (th.eat) {
       const pm = th.eatAlways ? 1 : phaseMul(g, ph, k, th);
-      for (const r in th.eat) want[r] = (want[r] || 0) + th.eat[r] * n * (g.m.eat[k] ?? 1) * (g.m.eat[r] ?? 1) * pm;
+      for (const r in th.eat) want[r] = (want[r] || 0) + th.eat[r] * tempo(g) * n * (g.m.eat[k] ?? 1) * (g.m.eat[r] ?? 1) * pm;
     }
     if (th.grow?.eats) for (const r in th.grow.eats) want[r] = (want[r] || 0) + foodPer(g, k, r) * growth(g, k);
   }
+  const on = marketOpen(g) ? inWindow(g) : [], each = on.length ? sellCap(g, ph) / on.length : 0, sold = {};
   const ok = {};
   for (const r in want) ok[r] = want[r] > 0 ? Math.min(1, (spare(g, r) + (have(g, r) >= holdOf(g, r) * capOf(g, r) ? last[r] || 0 : 0)) / want[r]) : 1;
   for (const k in T) {
@@ -243,7 +282,7 @@ export function rates(g) {
       prod[k] = (prod[k] || 0) + x; (by[k] ||= {}).itself = x;
       for (const r in th.grow.eats || {}) { const e = foodPer(g, k, r); cons[r] = (cons[r] || 0) + x * e; (by[r] ||= {})[k] = -x * e; }
     }
-    if (th.rot && n) { const x = n * th.rot; cons[k] = (cons[k] || 0) + x; (by[k] ||= {}).rot = -x; }
+    if (th.rot && n) { const x = n * th.rot * tempo(g); cons[k] = (cons[k] || 0) + x; (by[k] ||= {}).rot = -x; }
     if (!n || g.s.off[k]) continue;
     for (const r in th.make || {}) {
       const x = outOf(g, k, r, mul[k]) * n * thr[k];
@@ -252,14 +291,21 @@ export function rates(g) {
     }
     const pm = th.eatAlways ? 1 : phaseMul(g, ph, k, th);
     for (const r in th.eat || {}) {
-      const x = th.eat[r] * n * (g.m.eat[k] ?? 1) * (g.m.eat[r] ?? 1) * pm * thr[k];
+      const x = th.eat[r] * tempo(g) * n * (g.m.eat[k] ?? 1) * (g.m.eat[r] ?? 1) * pm * thr[k];
       cons[r] = (cons[r] || 0) + x; (by[r] ||= {})[k] = ((by[r] || {})[k] || 0) - x;
     }
   }
-  for (const [k, o] of Object.entries(g.m.makes)) for (const [r, v] of Object.entries(o)) { const x = v * have(g, k) * (g.m.res[r] ?? 1); if (x) { prod[r] = (prod[r] || 0) + x; (by[r] ||= {})[k] = ((by[r] || {})[k] || 0) + x; } }
+  for (const [k, o] of Object.entries(g.m.makes)) for (const [r, v] of Object.entries(o)) { const x = v * tempo(g) * have(g, k) * (g.m.res[r] ?? 1); if (x) { prod[r] = (prod[r] || 0) + x; (by[r] ||= {})[k] = ((by[r] || {})[k] || 0) + x; } }
+  for (const k of on) {
+    // the staff takes what it needs first, the window sells the rest
+    const f = each ? Math.max(0, Math.min(1, (have(g, k) + (last[k] || 0) - (want[k] || 0)) / each)) : 0, x = each * f, M = g.world.market; sold[k] = { x, f: each ? f : 0 }; if (!x) continue;
+    cons[k] = (cons[k] || 0) + x; (by[k] ||= {}).sold = -x;
+    const c = x * priceOf(g, k) * (g.m.res[M.coin] ?? 1), l = x * M.goods[k].mail * (g.m.res[M.mail] ?? 1);
+    prod[M.coin] = (prod[M.coin] || 0) + c; (by[M.coin] ||= {})[k] = c; prod[M.mail] = (prod[M.mail] || 0) + l; (by[M.mail] ||= {})[k] = l;
+  }
   const net = {};
   for (const k in T) net[k] = (prod[k] || 0) - (cons[k] || 0);
-  return { prod, cons, net, by, thr, mul, ph };
+  return { prod, cons, net, by, thr, mul, ph, sold };
 }
 
 export function step(g, dt) {
@@ -271,6 +317,7 @@ export function step(g, dt) {
   let free = g.world.space ? space(g).free : 0;
   for (const k in g.r.net) {
     let d = g.r.net[k] * dt;
+    if (g.r.cons[k] && g.r.prod[k]) g.s.seen[k] = (g.s.seen[k] || 0) + Math.min(g.r.cons[k], g.r.prod[k]) * dt; // used up at once still counts as seen
     const u = d > 0 ? spaceUse(g, k) : 0;
     if (u) { d = Math.min(d, free / u); free -= d * u; }
     if (!d) continue;
@@ -285,6 +332,8 @@ export function step(g, dt) {
   }
   g.s.t += dt;
   if (g.world.road) walk(g, dt);
+  if (g.s.ring) for (const f of fields(g)) if (f.l && f.a < 1) f.a = Math.min(1, f.a + (dt * g.m.sprout) / g.world.ring.grow);
+  if (g.world.market) trade(g, dt);
   if (g.r.ph && before && before !== g.r.ph.id) g.events.push({ type: 'phase', id: g.r.ph.id });
   reveal(g);
 }
@@ -304,6 +353,7 @@ export function reveal(g) {
   }
   for (const [k, u] of Object.entries(W.ideas)) seen('idea.' + k, u.name, meets(g, u.show) && ideasOpen(g), null);
   if (W.feed) seen('feed', W.feed.name, meets(g, W.feed.show), W.feed.found);
+  if (W.market) seen('market', W.market.name, meets(g, W.market.show), W.market.found);
   if (W.goal) seen('goal', W.goal.name, meets(g, W.goal.show), W.goal.found);
   if (W.gauge) seen('gauge', W.gauge.name, meets(g, W.gauge.show), W.gauge.found);
   for (const [i, b] of (W.beats || []).entries()) if (!sh['beat.' + i] && meets(g, b.when)) { sh['beat.' + i] = g.s.t || 0.01; log(g, b.text, 'story'); }

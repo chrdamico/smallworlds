@@ -87,7 +87,33 @@ function road(c, w, h, g, now, top) {
   c.fillStyle = '#0005'; c.fillRect(0, h - 3, w, 3); c.fillStyle = '#ffc46b'; c.fillRect(0, h - 3, w * ph.frac, 3);
   label(c, w, top, `${ph.name}${ph.mood ? ` ${ph.mood.icon} ${ph.mood.name}` : ''} · ${Math.ceil(ph.left)}s`);
 }
-const P = { sky, bowl, shaft, road };
+function cloud(c, x, y, s) { c.beginPath(); c.ellipse(x, y, s * 1.5, s * 0.55, 0, 0, 7); c.ellipse(x - s * 0.5, y - s * 0.4, s * 0.6, s * 0.55, 0, 0, 7); c.ellipse(x + s * 0.45, y - s * 0.5, s * 0.75, s * 0.7, 0, 0, 7); c.fill(); }
+function shop(c, w, h, g, now, top) {
+  const open = E.marketOpen(g), on = open ? E.inWindow(g) : [], k = on[on.length - 1], tone = { rain: [70, 100, 135], wind: [90, 160, 160], snow: [150, 175, 205], thunder: [62, 58, 100], rainbow: [120, 150, 215] }[k] || [88, 140, 190];
+  const gr = c.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, rgb(mix(tone, [16, 26, 46], 0.45))); gr.addColorStop(1, rgb(mix(tone, [255, 225, 190], 0.3))); c.fillStyle = gr; c.fillRect(0, 0, w, h);
+  c.fillStyle = '#ffffff44'; for (let i = 0; i < 6; i++) cloud(c, ((hash(i) * (w + 120) + now * (0.004 + hash(i + 2) * 0.008)) % (w + 120)) - 60, top + 26 + hash(i + 5) * 50, 10 + hash(i + 8) * 9);
+  const x = w * 0.5, y = h - 20 + Math.sin(now / 900) * 1.5; c.font = '14px system-ui'; c.textAlign = 'center';
+  const nb = crowd(E.have(g, 'balloon'), 7); for (let i = 0; i < nb; i++) { c.fillText('🎈', ((i * 61 + now * 0.012) % (w + 30)) - 15, top + 38 + hash(i + 3) * 26 + Math.sin(now / 700 + i) * 3); }
+  const nk = crowd(E.have(g, 'kite'), 5); for (let i = 0; i < nk; i++) { const a = x - 70 - i * 21, b = top + 34 + Math.sin(now / 800 + i * 2) * 5 + (i % 2) * 12; c.strokeStyle = '#fff6'; c.lineWidth = 1; c.beginPath(); c.moveTo(a, b); c.lineTo(x - 40, y - 6); c.stroke(); c.fillText('🪁', a, b); }
+  if (k) { const P2 = { rain: '💧', wind: '🍃', snow: '❄️', thunder: '⚡', rainbow: '✨' }[k]; c.font = '9px system-ui'; for (let i = 0; i < 9; i++) { const t = (now / 1500 + hash(i)) % 1; c.globalAlpha = 1 - t; c.fillText(P2, x + (hash(i + 4) - 0.5) * 92 + (k === 'wind' ? t * 40 : 0), y + 6 + t * 22); } c.globalAlpha = 1; }
+  c.fillStyle = '#f3f8ff'; cloud(c, x, y + 6, 44);
+  c.fillStyle = '#8a5a3c'; c.fillRect(x - 32, y - 36, 64, 36); for (let i = 0; i < 6; i++) { c.fillStyle = i % 2 ? '#fff3dd' : '#e2574c'; c.fillRect(x - 36 + i * 12, y - 44, 12, 11); } c.fillStyle = '#fff2b8'; c.fillRect(x - 27, y - 29, 54, 24); c.fillStyle = '#5c3a26'; c.fillRect(x - 27, y - 6, 54, 3);
+  c.font = on.length > 1 ? '16px system-ui' : '19px system-ui'; on.forEach((r, i) => c.fillText(g.world.things[r].icon, x + (i - (on.length - 1) / 2) * 25, y - 11));
+  if (k) label(c, w, top, `${g.world.things[k].name}: ${Math.round((g.s.mk.p[k] ?? 1) * 100)}% of the usual price`); else if (open) label(c, w, top, 'The window is empty');
+}
+function planet(c, w, h, g, now, top) {
+  c.fillStyle = '#0d0d22'; c.fillRect(0, 0, w, h); for (let i = 0; i < 60; i++) { c.globalAlpha = 0.35 + 0.5 * Math.abs(Math.sin(now / 1500 + i)); c.fillStyle = '#fff'; c.fillRect(hash(i) * w, hash(i + 70) * h, 1.5, 1.5); } c.globalAlpha = 1;
+  const R = g.world.ring, ring = g.s.ring, n = ring.length, r = 16 + n * 1.15, x = w / 2, y = top + (h - top) / 2 + 3, turn = now / 26000 * Math.PI * 2, step = (Math.PI * 2) / n;
+  const moons = crowd(E.have(g, 'moon'), 5), orb = (i) => { const a = now / 2600 + i * 1.9; return [x + Math.cos(a) * (r + 44 + i * 9), y + Math.sin(a) * 9, Math.sin(a)]; }; const draw = (front) => { for (let i = 0; i < moons; i++) { const [a, b, z] = orb(i); if (z > 0 === front) { c.fillStyle = '#e9e6ff'; c.beginPath(); c.arc(a, b, 4, 0, 7); c.fill(); } } };
+  draw(false); const glow = c.createRadialGradient(x, y, r, x, y, r + 22); glow.addColorStop(0, '#8ef0c855'); glow.addColorStop(1, '#8ef0c800'); c.fillStyle = glow; c.beginPath(); c.arc(x, y, r + 22, 0, 7); c.fill();
+  ring.forEach((f, i) => { const a = turn - Math.PI / 2 + i * step; c.fillStyle = f.l ? R.lands[f.l].color : '#4a4668'; c.beginPath(); c.moveTo(x, y); c.arc(x, y, r, a - step / 2, a + step / 2 + 0.02); c.fill(); });
+  c.fillStyle = '#6b4a3a'; c.beginPath(); c.arc(x, y, r * 0.62, 0, 7); c.fill(); c.fillStyle = g.s.up.fire ? '#ff9a5c' : '#4d3329'; c.beginPath(); c.arc(x, y, r * (0.27 + 0.03 * Math.sin(now / 500)), 0, 7); c.fill();
+  c.textAlign = 'center'; const stick = (ch, a, d, s) => { c.save(); c.translate(x + Math.cos(a) * d, y + Math.sin(a) * d); c.rotate(a + Math.PI / 2); c.font = `${s}px system-ui`; c.fillText(ch, 0, 0); c.restore(); };
+  ring.forEach((f, i) => { if (f.l) stick(R.lands[f.l].icon, turn - Math.PI / 2 + i * step, r - 1, 6 + 8 * f.a); });
+  const folk = Object.keys(g.world.things).filter((k) => g.world.things[k].kind === 'folk' && E.have(g, k) >= 1); folk.forEach((k, j) => stick(g.world.things[k].icon, -now / 9000 + (j * Math.PI * 2) / folk.length, r + 11 + Math.abs(Math.sin(now / 260 + j)) * 2, 11));
+  draw(true); const hole = ring.filter((f) => !f.l).length; if (hole) label(c, w, top, hole > 1 ? `${hole} empty fields. Tap the planet` : 'An empty field. Tap the planet');
+}
+const P = { sky, bowl, shaft, road, shop, planet };
 export function paint(cv, g, now, top) {
   const w = cv.clientWidth, h = cv.clientHeight, d = Math.min(3, devicePixelRatio || 1);
   if (cv.width !== Math.round(w * d) || cv.height !== Math.round(h * d)) { cv.width = Math.round(w * d); cv.height = Math.round(h * d); }

@@ -18,7 +18,6 @@ Linear prices (buying in bulk stays fun), promotions that use up a helper, breed
 - Under the Hill: random play sometimes needs over 90 minutes.
 - Mother Dough: the bowl keeps 30% by default, because a player who never drags the line used to starve the dough.
 - Under the Hill: one of each building is often enough for the bots.
-- A full keepsake tree (88 sparks, ~10 finishes) ends a world in 1-6 minutes. Needs something bigger to aim at by then (longer goals for more sparks?).
 - Bots measure pacing, not fun. Fun needs Christian's feedback.
 
 ## Learned
@@ -26,5 +25,8 @@ Linear prices (buying in bulk stays fun), promotions that use up a helper, breed
 - A choice of place only matters if places differ sharply and the options carry a visible, uneven bonus. With mild differences, picking roads at random was as good as planning; now it costs a planner ~20%.
 - Christian (22 Dec): 'feels great', loves day/night ('makes it feel fresh'): every world needs a rule of that kind. Prestige belongs to one world.
 - Christian (22 Dec, evening): liked Mother Dough a lot. Prestige must get stronger the deeper you go, not weaker; a tree; specialising must feel strong; most steps may be '+X%', but some must bring something new. Random properties only in SOME worlds, and heavy there (now: Under the Hill).
-- Keepsake branches are measured with `node tools/branches.mjs`: each full branch should take a 25-minute world to ~10-15, the last step being the biggest.
+- Keepsake branches are measured with `node tools/branches.mjs`: one full branch should take a 35-minute world to ~20-28, everything that can be owned together to ~13-20. Never below ~12.
 - When the bot looks stuck, trace it first (`tools/peek.mjs`): the 'slow runs' in three worlds were the bot never buying cheap ingredients, not the worlds.
+- Christian (22 Dec, after finishing The Walking Town): likes the concept and that every world has its own gimmick. Prestige was WAY too strong; steps must all cost the same, only specialising should give strong things (now: one bottom step at a time). Few active abilities, he does not like clicking much (now: at most one button per world). Everything slightly slower (now: `tempo`, ~35 min per world).
+- Gimmicks should ask for a choice now and then, not for clicks. Placement (Pocket Planet) is the strongest so far: planting at random takes a bot almost twice as long.
+- If the player can sell an ingredient, workers must get theirs first, and it must be possible to sell nothing; otherwise selling starves everything behind it.

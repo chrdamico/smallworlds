@@ -1,6 +1,6 @@
 // World 3. Signature: a small crew you move around freely, a depth that opens new layers, warmth that must stay in a sweet spot.
 export default {
-  id: 'underhill', name: 'Under the Hill', emoji: '⛏️', minutes: 25,
+  id: 'underhill', name: 'Under the Hill', emoji: '⛏️', minutes: 35, tempo: 0.48,
   tagline: 'A handful of moles. Many jobs. Something warm at the bottom.',
   intro: 'Five moles, one lamp, and a hole that somebody else started.',
   colors: { bg: '#141f22', card: '#1f3035', ink: '#ecf4ee', dim: '#93b0ae', accent: '#ffc65c', good: '#8ee3b5', bad: '#ff9280' },
@@ -8,7 +8,6 @@ export default {
   kinds: { stuff: 'Stores', crew: 'Moles', job: 'Jobs', machine: 'Built' },
   gauge: { id: 'warmth', name: 'Warmth', show: { up: ['stove'] }, found: 'With a stove going, you notice how cold it was.',
     supply: { stoker: 1, boiler: 12 }, base: 0.6, demand: { mole: 0.04, depth: 0.012 }, sweet: [0.9, 1.3], best: 1.5, low: 0.6, lag: 5 },
-  powers: { eureka: { name: 'Eureka', icon: '⚡', cool: 180, free: true } },
   // this world is the one with random properties: no two hills are the same
   rolls: { pick: 3, each: 3, name: 'hill', intro: 'Every hill is different. Pick one. Hard ones pay more ✦.', pool: {
     carrots: { name: 'Giant carrots', icon: '🥕', desc: 'Roots ×2.5, but moles cost 50% more.', do: { res: { root: 2.5 }, cost: { mole: 1.5 } } },
@@ -56,7 +55,7 @@ export default {
     kitchen: { boost: { to: ['forager'], amt: 0.12 }, name: 'kitchens', one: 'kitchen', icon: '🍲', kind: 'machine', buy: { stone: 40, root: 60 }, show: { up: ['soup'] }, desc: 'Each one: root gathering +12%.', first: 'Soup. Whose idea was soup? Genius.' },
     lab: { boost: { to: ['thinker', 'scholar'], amt: 0.12 }, name: 'reading corners', one: 'reading corner', icon: '🛋️', kind: 'machine', buy: { stone: 60, coal: 25 }, show: { up: ['lamp'] }, desc: 'Each one: thinking and studying +12%.', first: 'It has one chair. There is a rota.' },
     rail: { boost: { to: ['coaler', 'orer', 'digger'], amt: 0.08 }, name: 'rails', one: 'rail', icon: '🛤️', kind: 'machine', buy: { iron: 12, stone: 80 }, show: { up: ['rails'] }, desc: 'Each one: all mining +8%.', first: 'Wheeee, says the mole. Then again, more professionally.' },
-    worm: { name: 'friendly worms', one: 'friendly worm', icon: '🪱', kind: 'machine', make: { depth: 0.25, stone: 3 }, eat: { root: 1 }, buy: { root: 150, stone: 50 }, show: { flag: ['worm'], seen: { depth: 3 } }, desc: 'Digs day and night. Eats roots.', found: 'A head the size of a bucket comes out of the wall, looks around, and seems pleased.', first: 'You name it Klaus. It answers to anything.' },
+    worm: { name: 'friendly worms', one: 'friendly worm', icon: '🪱', kind: 'machine', make: { depth: 0.12, stone: 1.5 }, eat: { root: 1 }, buy: { root: 200, stone: 80 }, show: { flag: ['worm'], seen: { depth: 3 } }, desc: 'Digs day and night. Eats roots.', found: 'A head the size of a bucket comes out of the wall, looks around, and seems pleased.', first: 'You name it Klaus. It answers to anything.' },
     boiler: { name: 'boilers', one: 'boiler', icon: '♨️', kind: 'machine', eat: { coal: 1.5 }, buy: { iron: 30, stone: 200 }, show: { up: ['boilers'] }, desc: 'Warms like 12 stokers.', first: 'Every pipe in the hill goes "tonk".' },
     drill: { name: 'drills', one: 'drill', icon: '🌀', kind: 'machine', make: { depth: 1.2, stone: 15 }, eat: { coal: 3 }, buy: { iron: 80, crystal: 20 }, show: { up: ['drills'] }, desc: 'Digs like a team.', first: 'It goes down so fast that the lamp has to run.' },
     choir: { boost: { to: ['job'], amt: 0.05 }, name: 'choir halls', one: 'choir hall', icon: '🎼', kind: 'machine', buy: { crystal: 60, iron: 60 }, show: { up: ['choir'] }, desc: 'Each one: every mole works 5% better.', first: 'Forty moles, one note. The hill joins in.' },
@@ -99,7 +98,7 @@ export default {
     end: 'It opens one eye. It looks at the soup, the bell, the tiny cups. "Oh good," it says. "You came back."',
   },
   packed: { mole: 3, stone: 30 },
-  pars: [30, 21],
+  pars: [40, 30],
   beats: [
     { when: { have: { stoker: 1 } }, text: 'The needle wobbles. Middle is good.' },
     { when: { seen: { depth: 60 } }, text: 'You can no longer hear the wind. You can hear something else.' },

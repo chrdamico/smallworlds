@@ -1,6 +1,6 @@
 import * as E from './engine.js';
 import { WORLDS, byId } from './worlds/index.js';
-import { perksOf, perkEffects, branchesOf, canTake, spent } from './perks.js';
+import { perksOf, perkEffects, branchesOf, canTake, spent, rival } from './perks.js';
 import { paintMap, hit, held, graph } from './map.js';
 import { num, signed, time } from './fmt.js';
 import { paint, bowls, bowlRect } from './strips.js';
@@ -57,7 +57,7 @@ let picked = {}; // which keepsake is open, per world
 function again(w) { // one world: play, hills or twists, the keepsake tree
   const rec = (meta.worlds[w.id] ||= S.blank()), run = meta.runs[w.id], have = S.sparks(meta, w.id), all = perksOf(w.id), rolls = w.rolls && rec.best;
   const n = el(`<div><h3>${w.emoji} ${esc(w.name)}</h3><p class="dim">${rec.best ? `Your best is ${time(rec.best)}. ` : ''}★★ under ${w.pars[0]} minutes, ★★★ under ${w.pars[1]}.</p><button class="wide main" id="go">${run ? `Continue · ${time(run.t)} in` : rec.best ? 'Play again' : 'Play'}</button><div id="hl"></div>
-    <h3 style="margin-top:20px">Keepsakes <span style="color:var(--accent)">✦ ${have}</span></h3><p class="dim">Only for ${esc(w.name)}${run ? ', from the next start' : ''}. The deeper, the stranger.</p><div class="tree"></div><div class="node"></div><div id="tw"></div></div>`);
+    <h3 style="margin-top:20px">Keepsakes <span style="color:var(--accent)">✦ ${have}</span></h3><p class="dim">Only for ${esc(w.name)}${run ? ', from the next start' : ''}. Every step costs the same. The bottom row is the strongest, and you can own only one of it.</p><div class="tree"></div><div class="node"></div><div id="tw"></div></div>`);
   if (rolls && !run) $('#go', n).remove(); else $('#go', n).onclick = () => start(w.id, !!run);
   if (rolls) { // choose one of three random hills; the offer changes only when one is finished
     const box = $('#hl', n); if (run) box.append(el('<p class="dim" style="margin-top:12px">Or drop this game and start another hill:</p>')); else box.append(el(`<p class="dim">${esc(w.rolls.intro)}</p>`));
@@ -71,7 +71,7 @@ function again(w) { // one world: play, hills or twists, the keepsake tree
     tree.append(col);
   }
   const p = all[cur], l = rec.perks[cur] || 0, full = l >= p.max, can = canTake(w.id, rec.perks, cur), c = p.cost(l), pay = can && have >= c, box = $('.node', n);
-  box.append(el(`<div class="card perk"><div class="info"><span class="nm">${p.icon} ${esc(p.name)}<b>${p.max > 1 ? l + '/' + p.max : ''}</b></span><span class="fx">${esc(p.desc)}</span>${!full && !can ? `<span class="fx bad">Needs ${esc(all[p.needs].name)} first.</span>` : ''}</div><button class="buy ${pay ? '' : 'no'}">${full ? 'Yours' : '✦ ' + c}</button></div>`));
+  box.append(el(`<div class="card perk"><div class="info"><span class="nm">${p.icon} ${esc(p.name)}<b>${p.max > 1 ? l + '/' + p.max : ''}</b></span><span class="fx">${esc(p.desc)}</span>${!full && !can ? `<span class="fx bad">${rival(w.id, rec.perks, cur) ? `Only one bottom keepsake at a time, and you have ${esc(all[rival(w.id, rec.perks, cur)].name)}.` : `Needs ${esc(all[p.needs].name)} first.`}</span>` : p.last && !full ? '<span class="fx">You can own only one from the bottom row.</span>' : ''}</div><button class="buy ${pay ? '' : 'no'}">${full ? 'Yours' : '✦ ' + c}</button></div>`));
   const redo = () => { const y = sheet.firstChild.scrollTop; again(w); sheet.firstChild.scrollTop = y; };
   $('.buy', box).onclick = () => { if (!pay) return; rec.perks[cur] = l + 1; rec.pv = (rec.pv || 0) + 1; save(); hub(); again(w); sheet.firstChild.scrollTop = 1e4; const t = $('.tree', sheet); if (t) t.scrollIntoView({ block: 'center' }); };
   if (spent(w.id, rec.perks)) { const b = el('<button class="wide quiet">Take all of them back and choose again (free)</button>'); b.onclick = () => { rec.perks = {}; rec.pv = (rec.pv || 0) + 1; save(); hub(); again(w); }; box.append(b); }
@@ -86,12 +86,12 @@ function start(id, resume, twist, mods) {
   g = E.createGame(w, { perks: perkEffects(lv, w), save: old, twist, mods, seed: 1 + Math.floor(Math.random() * 1e9) }); g.s.perks = lv; mapSel = null;
   theme(w); tab = 'crew'; sig = ''; newSeen = {}; if (resume) for (const k in g.s.shown) newSeen[k] = 1;
   app.replaceChildren(el(`<div class="top ${P.updateReady() ? 'fresh' : ''}"><canvas></canvas><button class="corner l" aria-label="Back to all worlds">‹</button><button class="corner r" aria-label="Menu">⋯</button></div>`),
-    el('<button class="ticker" aria-label="Open the story so far"><span></span></button>'), ...(w.road || w.feed ? [el('<div class="road"></div>')] : []), el('<div class="stock"></div>'), el('<div class="list"></div>'),
+    el('<button class="ticker" aria-label="Open the story so far"><span></span></button>'), ...(w.road || w.feed || w.market ? [el('<div class="road"></div>')] : []), el('<div class="stock"></div>'), el('<div class="list"></div>'),
     el('<div class="foot"><div class="powers"></div><div class="amt"></div><div class="tabs"></div></div>'));
   $('.corner.l').onclick = hub; $('.corner.r').onclick = menu; $('.ticker').onclick = story;
   const cv = $('.top canvas'); let drag = null;
   const move = (e) => { if (!drag) return; const r = cv.getBoundingClientRect(), b = bowlRect(g, drag, cv.clientWidth, cv.clientHeight, safeTop()); g.s.hold[drag] = Math.round(Math.max(0, Math.min(0.95, 1 - (e.clientY - r.top - b.y) / b.h)) * 20) / 20; };
-  cv.onpointerdown = (e) => { if (w.strip !== 'bowl') return; const x = e.clientX - cv.getBoundingClientRect().left; drag = bowls(g).find((k) => { const b = bowlRect(g, k, cv.clientWidth, cv.clientHeight, safeTop()); return x >= b.x - 10 && x <= b.x + b.w + 12; }); if (drag) { cv.setPointerCapture(e.pointerId); move(e); } };
+  cv.onpointerdown = (e) => { if (w.strip === 'planet') { tab = 'ring'; build(); refresh(); return; } if (w.strip !== 'bowl') return; const x = e.clientX - cv.getBoundingClientRect().left; drag = bowls(g).find((k) => { const b = bowlRect(g, k, cv.clientWidth, cv.clientHeight, safeTop()); return x >= b.x - 10 && x <= b.x + b.w + 12; }); if (drag) { cv.setPointerCapture(e.pointerId); move(e); } };
   cv.onpointermove = move; cv.onpointerup = cv.onpointercancel = () => { drag = null; };
   for (const a of [1, 10, 'max']) { const b = el(`<button data-a="${a}">${a === 'max' ? 'Max' : '×' + a}</button>`); b.onclick = () => { meta.amt = a; amt(); refresh(); }; $('.amt').append(b); }
   for (const id2 of g.m.powers) { const p = E.powerOf(g, id2), b = el(`<button><i class="bar"></i><span>${p.icon} ${esc(p.name)}</span></button>`); b.onclick = () => { if (E.usePower(g, id2)) { g.r = E.rates(g); if (p.say) toast(p.say); refresh(); } else if (p.free && !E.ideasOpen(g)) toast('No ideas yet.'); }; b._p = id2; $('.powers').append(b); }
@@ -101,11 +101,11 @@ const amt = () => document.querySelectorAll('.amt button').forEach((b) => b.clas
 let _st = null; const safeTop = () => { if (_st == null) { const d = el('<div style="position:fixed;padding-top:env(safe-area-inset-top)"></div>'); document.body.append(d); _st = d.offsetHeight; d.remove(); } return _st; };
 addEventListener('resize', () => { _st = null; });
 
-const icon = (r) => g.world.things[r].icon, T = (k) => g.world.things[k];
+const W0 = () => g.world, icon = (r) => g.world.things[r].icon, T = (k) => g.world.things[k];
 const vis = (k) => E.shown(g, 'thing.' + k);
 const costHtml = (cost) => Object.entries(cost).map(([r, v]) => `<span class="c num ${E.have(g, r) + 1e-9 < v ? 'lack' : ''}">${num(v)} ${icon(r)}</span>`).join('');
 const progress = (cost) => Math.min(...Object.entries(cost).map(([r, v]) => (v ? Math.min(1, E.have(g, r) / v) : 1)));
-const waitText = (cost) => { const t = E.eta(g, cost); if (t === Infinity) { for (const [r, v] of Object.entries(cost)) if (v > E.capOf(g, r)) return 'needs room'; for (const [r, v] of Object.entries(cost)) if (E.have(g, r) < v && !(g.r.net[r] > 1e-9)) return 'need ' + T(r).name; return ''; } return t < 5400 ? time(t) : '1h+'; };
+const waitText = (cost) => { if (W0().market) for (const [r, v] of Object.entries(cost)) if (E.have(g, r) < v && g.r.sold[r]?.x && !((v - E.have(g, r)) / g.r.net[r] < 240 && g.r.net[r] > 0)) return `${icon(r)} is being sold`;  const t = E.eta(g, cost); if (t === Infinity) { for (const [r, v] of Object.entries(cost)) if (v > E.capOf(g, r)) return 'needs room'; for (const [r, v] of Object.entries(cost)) if (E.have(g, r) < v && !(g.r.net[r] > 1e-9)) return 'need ' + T(r).name; return ''; } return t < 5400 ? time(t) : '1h+'; };
 
 // hold a button to repeat
 function hold(b, fn, rate = 7) { // a tap counts when the finger comes up without having moved; a finger that rests repeats; a finger that drags scrolls
@@ -118,7 +118,7 @@ function hold(b, fn, rate = 7) { // a tap counts when the finger comes up withou
 
 function structure() { // rebuild the list only when something appears, disappears or changes state
   const W = g.world;
-  return tab + '|' + Object.keys(g.s.shown).length + '|' + Object.keys(g.s.up).length + '|' + Object.keys(g.s.goal).length + '|' + Object.keys(W.taps).filter((t) => E.tapShown(g, t)).join() + (tab === 'ideas' ? '|' + Object.keys(W.ideas).map((i) => E.ideaState(g, i)[0]).join('') : '');
+  return tab + '|' + Object.keys(g.s.shown).length + '|' + Object.keys(g.s.up).length + '|' + Object.keys(g.s.goal).length + '|' + Object.keys(W.taps).filter((t) => E.tapShown(g, t)).join() + (tab === 'ring' ? '|' + g.s.ring.map((f) => f.l).join() + E.landsOpen(g).length : '') + (tab === 'ideas' ? '|' + Object.keys(W.ideas).map((i) => E.ideaState(g, i)[0]).join('') : '');
 }
 function build() {
   sig = structure(); const W = g.world, list = $('.list'), y = list.scrollTop, same = list._tab === tab; refs = { cards: {}, stock: {}, ideas: {}, goal: {} };
@@ -130,10 +130,11 @@ function build() {
   const crewName = W.crewTab, tabs = $('.tabs'); tabs.replaceChildren();
   const mk = (id, name) => { const b = el(`<button class="${tab === id ? 'on' : ''}">${esc(name)}<span class="badge" hidden></span></button>`); b.onclick = () => { tab = id; build(); refresh(); }; tabs.append(b); refs['tab_' + id] = $('.badge', b); };
   mk('crew', crewName); if (E.ideasOpen(g)) mk('ideas', W.ideasName); if (E.shown(g, 'goal')) mk('goal', W.goal.name.replace(/^The /, ''));
+  if (W.ring) mk('ring', W.ring.tab);
   if (graph(g).nodes.length > 3 && graph(g).links.length > 3) { mk('map', 'Map'); tabs.lastChild.classList.add('slim'); }
   stock.style.display = tab === 'map' ? 'none' : ''; // the map shows the same numbers
   $('.amt').style.display = tab === 'crew' && Object.keys(g.s.shown).length > 2 ? '' : 'none';
-  const f = document.createDocumentFragment(); ({ crew: listCrew, ideas: listIdeas, goal: listGoal, map: listMap })[tab](f);
+  const f = document.createDocumentFragment(); ({ crew: listCrew, ideas: listIdeas, goal: listGoal, map: listMap, ring: listRing })[tab](f);
   list.replaceChildren(f); list._tab = tab; list.scrollTop = same ? y : 0;
 }
 function listCrew(f) {
@@ -191,6 +192,29 @@ function roadRow() { // the choice of what comes next
     const b = el(`<button class="${(r.pick || r.next[0]) === id ? 'on' : ''}"><b>${p.icon} ${esc(p.name)}</b><small class="num">${Object.entries(best).sort((a, b) => b[1] - a[1]).slice(0, 2).map(([q, x]) => `${icon(q)}×${Math.round(x * 10) / 10}`).join(' ') || (p.work.crew ? `all ×${Math.round(p.work.crew * 10) / 10}` : esc(p.good))}</small><small class="md">${p.mood ? p.mood.icon + ' ' + p.mood.name : ''}</small></button>`); b.onclick = () => { E.steer(g, id); refresh(); }; box.append(b);
   }
 }
+function marketRow() { // the shop window: tap what should be sold
+  const box = $('.road'), open = E.marketOpen(g); box.hidden = !open; if (!open) return; const ks = E.goodsOpen(g), key = ks.join();
+  if (refs.mkKey !== key) { refs.mkKey = key; refs.mk = {}; box.replaceChildren(el(`<span>${esc(g.world.market.name)}</span>`)); for (const k of ks) { const b = el(`<button aria-label="Sell ${esc(T(k).name)}"><b>${T(k).icon}</b><small class="num"></small><small class="md"></small></button>`); b.onclick = () => { if (E.inWindow(g).includes(k)) { E.takeOut(g, k); toast(`${cap(T(k).name)} stays on the shelf now`); } else E.putInWindow(g, k); refresh(); }; box.append(b); refs.mk[k] = b; } }
+  const on = E.inWindow(g);
+  for (const k of ks) { const b = refs.mk[k], x = g.s.mk.p[k] ?? 1, w = E.wish(g, k); b.classList.toggle('on', on.includes(k)); setH($('.num', b), `${num(E.priceOf(g, k), true)}${icon(g.world.market.coin)}`); setH($('.md', b), w.mood === 'longing' ? '<em class="good">longing!</em>' : `<em class="${x < 0.6 ? 'bad' : ''}">${x < 0.6 ? 'cheap' : x > 1.25 ? 'high' : w.mood === 'bored' ? 'nobody cares' : 'fair'}</em>`.replace('nobody cares', 'bored')); }
+}
+// the planet: fields in a circle. Tap a field, then what should grow there
+let ringSel = 0;
+function listRing(f) {
+  const R = g.world.ring, ring = E.fields(g), n = ring.length, open = E.landsOpen(g); if (ringSel >= n) ringSel = 0; const hole = ring.findIndex((x) => !x.l); if (hole >= 0 && ring[ringSel].l && !refs.ringPicked) ringSel = hole;
+  const box = el('<div class="ring"><div class="core"></div></div>'), pos = (i, r) => { const a = -Math.PI / 2 + (i / n) * Math.PI * 2; return `left:${50 + Math.cos(a) * r}%;top:${50 + Math.sin(a) * r}%`; }; refs.ring = [];
+  for (let i = 0; i < n; i++) { const a = ring[i].l, b = ring[(i + 1) % n].l, A = R.lands[a], B = R.lands[b], good = (A?.loves.includes(b) ? 1 : 0) + (B?.loves.includes(a) ? 1 : 0), bad = A?.hates.includes(b) || B?.hates.includes(a); if (a && b && (good || bad)) box.append(el(`<i class="tie ${bad ? 'bad' : 'good'}" style="${pos(i + 0.5, 38)}">${bad ? '✕' : good > 1 ? '♥♥' : '♥'}</i>`)); }
+  for (let i = 0; i < n; i++) { const l = ring[i].l, D = R.lands[l], b = el(`<button class="${i === ringSel ? 'cur' : ''} ${l ? '' : 'hole'}" style="${pos(i, 38)};${l ? 'background:' + D.color + '55;border-color:' + D.color : ''}" aria-label="${l ? D.name : 'Empty field'}"><span>${l ? D.icon : '+'}</span><small class="num"></small></button>`); b.onclick = () => { ringSel = i; refs.ringPicked = 1; build(); refs.ringPicked = 1; refresh(); }; box.append(b); refs.ring.push($('small', b)); }
+  refs.core = $('.core', box); f.append(box);
+  const cur = ring[ringSel].l; f.append(el(`<h2>${cur ? 'Plant something else here? It needs a moment to grow.' : 'This field is empty. What should grow here?'}</h2>`)); refs.lands = {};
+  const made = (l) => [...new Set(Object.keys(g.world.things).filter((k) => T(k).land === l && vis(k)).flatMap((k) => Object.keys(T(k).make)))].map(icon).join('');
+  for (const l of open) { const D = R.lands[l], c = el(`<button class="card land ${l === cur ? 'on' : ''}"><span class="info"><span class="nm">${D.icon} ${esc(D.name)} <small class="dim">${made(l)}</small></span><span class="fx">loves ${D.loves.filter((x) => open.includes(x)).map((x) => R.lands[x].icon).join(' ') || '…'}${D.hates.some((x) => open.includes(x)) ? ' <u class="bad">· bothered by ' + D.hates.filter((x) => open.includes(x)).map((x) => R.lands[x].icon).join(' ') + '</u>' : ''}</span></span><span class="df num"></span></button>`); c.onclick = () => { if (E.setLand(g, ringSel, l)) { build(); refresh(); save(); } }; f.append(c); refs.lands[l] = $('.df', c); }
+}
+function ringLive() {
+  const R = g.world.ring, ring = g.s.ring, open = E.landsOpen(g); ring.forEach((x, i) => refs.ring[i] && setT(refs.ring[i], x.l ? (x.a < 1 ? 'growing' : '×' + num(E.fieldPower(g, i), true)) : ''));
+  setH(refs.core, open.map((l) => `<span>${R.lands[l].icon} <b>×${num(E.landMul(g, l), true)}</b></span>`).join(''));
+  for (const l of open) { if (ring[ringSel].l === l) { setT(refs.lands[l], 'here now'); continue; } const r = ring.slice(); r[ringSel] = { l, a: 1 }; setH(refs.lands[l], open.map((x) => { const d = E.landMul(g, x, r, true) - E.landMul(g, x, ring, true); return Math.abs(d) > 0.01 ? `<em class="${d > 0 ? 'good' : 'bad'}">${R.lands[x].icon}${d > 0 ? '+' : '−'}${num(Math.abs(d), true)}</em>` : ''; }).join(' ')); }
+}
 function feedRow() {
   const F = g.world.feed, box = $('.road'), open = E.feedOpen(g); box.hidden = !open; if (!open) return;
   const ways = E.feedWays(g), key = ways.join(); if (refs.feedKey !== key) { refs.feedKey = key; refs.feed = {}; box.replaceChildren(el(`<span>${esc(F.name)}</span>`)); for (const w of ways) { const W = F.ways[w], b = el(`<button><b>${W.icon} ${esc(W.name)}</b><small>grows ×${W.grow}</small><small class="md num"></small></button>`); b.onclick = () => { E.setFeed(g, w); refresh(); }; box.append(b); refs.feed[w] = b; } }
@@ -207,7 +231,8 @@ function listGoal(f) {
 const per = (k) => { // what one more of these does, right now
   const th = T(k), m = g.r.mul[k] ?? 1, out = [];
   for (const r in th.make || {}) out.push(`<u class="good">${signed(E.outOf(g, k, r, m))}${icon(r)}</u>`);
-  for (const r in th.eat || {}) out.push(`<u class="bad">−${num(th.eat[r] * (g.m.eat[k] ?? 1) * (g.m.eat[r] ?? 1) * (g.r.ph && !th.eatAlways ? (E.unitMul(g, k) ? phaseWork(k) : 0) : 1), true)}${icon(r)}</u>`);
+  for (const r in th.eat || {}) out.push(`<u class="bad">−${num(th.eat[r] * E.tempo(g) * (g.m.eat[k] ?? 1) * (g.m.eat[r] ?? 1) * (g.r.ph && !th.eatAlways ? (E.unitMul(g, k) ? phaseWork(k) : 0) : 1), true)}${icon(r)}</u>`);
+  if (th.sell) out.push(`<u>sells ${num(th.sell * E.tempo(g) * m, true)}</u>`);
   return out.length ? out.join(' ') + '<u>/s</u>' : '';
 };
 const phaseWork = (k) => { const ph = g.r.ph, o = g.m.night[ph.id], th = T(k); return o?.[k] ?? o?.[th.kind] ?? ph.work?.[k] ?? ph.work?.[th.kind] ?? 1; };
@@ -218,15 +243,16 @@ function refresh() {
   for (const [k, R] of Object.entries(refs.stock)) { const n = g.r.net[k] || 0, c = E.capOf(g, k), full = c < Infinity && E.have(g, k) >= c * 0.995; setT(R.n, num(E.have(g, k)) + (T(k).unit || '')); setH(R.s, `${esc(T(k).name)} <em class="${n < -0.005 ? 'bad' : n > 0.005 ? 'good' : ''}">${full ? 'full' : Math.abs(n) > 0.005 ? signed(n) : ''}</em>`); R.b.classList.toggle('full', full); }
   if (refs.space) { const s = E.space(g), full = s.free < 1; setT(refs.space.n, `${num(s.used)}/${num(s.room)}`); setH(refs.space.s, full ? `${W.space.name} <em class="bad">full</em>` : W.space.name); refs.space.b.classList.toggle('full', full); }
   for (const b of document.querySelectorAll('.powers button')) { const p = E.powerOf(g, b._p), w8 = E.powerWait(g, b._p), on = (g.s.buff?.id === b._p && g.s.t < g.s.buff.until) || (p.free && g.s.free); b.classList.toggle('no', w8 > 0 && !on); b.classList.toggle('live', !!on); setT(b.lastChild, `${p.icon} ${on ? (p.free ? 'Next one is free' : Math.ceil(g.s.buff.until - g.s.t) + 's') : w8 > 0 ? time(w8) : p.name}`); b.firstChild.style.width = 100 * (1 - w8 / p.cool) + '%'; }
-  if (W.road) roadRow(); if (W.feed) feedRow();
+  if (W.road) roadRow(); if (W.feed) feedRow(); if (W.market) marketRow(); if (W.ring) { badge('ring', g.s.ring.filter((f) => !f.l).length); if (tab === 'ring') ringLive(); }
   if (tab === 'map') setH(refs.map.cap, mapText());
   const last = g.s.log[g.s.log.length - 1]; if (last) setT($('.ticker span'), last.text);
   const ready = Object.keys(W.ideas).filter((i) => E.ideaState(g, i) === 'ready').length; badge('ideas', ready);
   if (E.shown(g, 'goal')) badge('goal', Object.keys(W.goal.needs).filter((r) => !g.s.goal[r] && E.have(g, r) >= E.goalNeed(g, r)).length);
   if (tab === 'crew') for (const [k, R] of Object.entries(refs.cards)) {
     const th = T(k), have = E.have(g, k); let fx = per(k);
-    if (th.crewPool) fx = `${num(E.headcount(g, k))} in all, ${num(have)} idle · ` + fx; else if (!th.make && !th.eat) fx = esc(th.desc);
+    if (th.crewPool) fx = `${num(E.headcount(g, k))} in all, ${num(have)} idle · ` + fx; else if (!th.make && !th.eat && !th.sell) fx = esc(th.desc);
     if (th.eat && have >= 1 && !g.s.off[k] && g.r.thr[k] < 0.97) { const lack = Object.keys(th.eat).sort((a, b) => E.spare(g, a) - E.spare(g, b))[0]; fx += ` <u class="bad">short of ${esc(T(lack).name)}, at ${Math.round(g.r.thr[k] * 100)}%</u>`; }
+    if (th.land && th.make && have >= 1) { const x = E.landMul(g, th.land); fx += ` <u class="${x < 1 ? 'bad' : ''}">· ${W.ring.lands[th.land].icon}×${num(x, true)}</u>`; }
     if (g.s.off[k]) fx = 'Resting. Tap to wake them.';
     if (g.r.ph && th.make && have >= 1) { const x = phaseWork(k); if (W.road ? x < 0.7 || x > 1.4 : x < 0.95) fx += W.road ? (x > 1 ? ' <u class="good">· busy here</u>' : ' <u>· slow here</u>') : ` <u>· ${x < 0.2 ? 'asleep' : 'sleepy'}</u>`; }
     setH(R.fx, fx); setT(R.n, num(th.crewPool ? E.headcount(g, k) : have)); R.c.classList.toggle('off', !!g.s.off[k]);
@@ -242,7 +268,7 @@ function badge(id, n) { const b = refs['tab_' + id]; if (!b) return; b.hidden = 
 
 // ---- sheets ---------------------------------------------------------------------
 function about(k) {
-  const th = T(k), n = el(`<div><h3>${th.icon} ${esc(cap(th.name))}</h3><p class="dim">${esc(th.desc || '')}</p><div class="num" id="d"></div></div>`), nameOf = (x) => (x === 'itself' ? 'Grows by itself' : x === 'rot' ? 'Spoils' : `${T(x).icon} ${esc(cap(T(x).name))}`);
+  const th = T(k), n = el(`<div><h3>${th.icon} ${esc(cap(th.name))}</h3><p class="dim">${esc(th.desc || '')}</p><div class="num" id="d"></div></div>`), nameOf = (x) => (x === 'sold' ? 'Sold in the window' : x === 'itself' ? 'Grows by itself' : x === 'rot' ? 'Spoils' : `${T(x).icon} ${esc(cap(T(x).name))}`);
   if (E.spaceUse(g, k) && !th.pool) { const row = el('<div style="display:flex;gap:8px"></div>'); for (const [t, f] of [['1', () => 1], ['10%', (h) => Math.ceil(h * 0.1)], ['Half', (h) => Math.floor(h / 2)]]) { const b = el(`<button class="wide">${th.kind === 'machine' ? `Take ${t === 'Half' ? 'half' : t} down` : `Send ${t === 'Half' ? 'half' : t} off`}</button>`); b.onclick = () => { const x = E.dismiss(g, k, f(E.have(g, k))); toast(x ? `${num(x)} left. ${cap(g.world.space.name)} free.` : 'The last one stays.'); refresh(); }; row.append(b); } n.append(row); }
   const breeds = g.world.space && Object.keys(th.make || {}).some((r) => E.spaceUse(g, r));
   if ((th.eat || breeds) && !th.crewPool && !th.pool) { const b = el(`<button class="wide"></button>`), lab = () => (b.textContent = g.s.off[k] ? 'Back to work' : breeds ? 'Let them rest (no new ones for now)' : 'Let them rest (stops using supplies)'); lab(); b.onclick = () => { E.toggle(g, k); lab(); refresh(); }; n.append(b); }
@@ -276,11 +302,11 @@ function feedback() {
 function finish() {
   const w = g.world, t = g.s.t, rec = (meta.worlds[w.id] ||= S.blank()), tw = g.s.twist; let gain = 0; const why = [];
   const give = (n, s) => { gain += n; why.push(`<tr><td>${s}</td><td>✦ ${n}</td></tr>`); };
-  if (!rec.n) give(5, 'First time'); else give(Math.min(12, 5 + rec.n), `Finished ${rec.n + 1} times`);
+  if (!rec.n) give(5, 'First time'); else give(5, 'Finished again');
   const hard = E.hardness(w, g.s.mods); if (hard) give(hard * 2, 'A hard ' + w.rolls.name);
   rec.n++; const st = 1 + (t <= w.pars[0] * 60) + (t <= w.pars[1] * 60);
   if (tw && !rec.twists[tw]) { rec.twists[tw] = 1; give(5, w.twists[tw].name); }
-  if (!tw) { for (let i = Math.max(2, rec.stars + 1); i <= st; i++) give(3, `Under ${w.pars[i - 2]} minutes`); rec.stars = Math.max(rec.stars, st); } const old = rec.best; if (!tw) rec.best = Math.min(rec.best || Infinity, t); else rec.best ||= t;
+  if (!tw) { for (let i = Math.max(2, rec.stars + 1); i <= st; i++) give(2, `Under ${w.pars[i - 2]} minutes`); rec.stars = Math.max(rec.stars, st); } const old = rec.best; if (!tw) rec.best = Math.min(rec.best || Infinity, t); else rec.best ||= t;
   rec.earned += gain; delete meta.runs[w.id]; meta.ended[w.id] = Date.now(); g.ended = true; const f = g; save();
   const n = el(`<div style="text-align:center"><div style="font-size:64px">${w.emoji}</div><h3>${esc(w.goal.name)}</h3><p>${esc(w.goal.end)}</p><p class="num" style="font-size:22px;color:var(--accent)">${'★'.repeat(st)}${'☆'.repeat(3 - st)}</p><p class="num">${time(t)}${old ? ` · best before: ${time(old)}` : ''}</p><table class="num" style="text-align:left">${why.join('')}</table><button class="wide main">Choose keepsakes</button><button class="wide" id="f">Send feedback</button></div>`);
   $('.main', n).onclick = () => { sheet._stay = false; g = null; hub(); again(w); }; $('#f', n).onclick = () => { g = f; sheet._stay = false; feedback(); const b = el('<button class="wide">Back to the worlds</button>'); b.onclick = () => { g = null; hub(); }; sheet.firstChild.firstChild.append(b); };

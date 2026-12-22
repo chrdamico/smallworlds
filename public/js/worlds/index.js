@@ -2,5 +2,7 @@ import rooftops from './rooftops.js';
 import dough from './dough.js';
 import underhill from './underhill.js';
 import tortoise from './tortoise.js';
-export const WORLDS = [rooftops, tortoise, dough, underhill];
+import weather from './weather.js';
+import planet from './planet.js';
+export const WORLDS = [rooftops, tortoise, dough, planet, weather, underhill];
 export const byId = Object.fromEntries(WORLDS.map((w) => [w.id, w]));

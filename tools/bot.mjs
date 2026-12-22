@@ -35,6 +35,8 @@ function values(g, tg) {
     V[r] = (V[r] || 0) + t.w * Math.min(3600, miss / rate) / rate;
   }
   for (const r of visible(g)) if (g.world.things[r].kind === 'stuff') V[r] = (V[r] || 0) + 6 / (Math.max(0, g.r.prod[r] || 0) + 0.5);
+  // goods are money, if the shop can sell them
+  if (g.world.market && E.marketOpen(g)) { const M = g.world.market; let flow = 0; for (const k of E.goodsOpen(g)) flow += Math.max(0, g.r.net[k] + (g.r.sold[k]?.x || 0)) + E.have(g, k) / 60; const tight = E.sellCap(g, g.r.ph) > flow * 0.8; g._sell = tight ? 0.15 : 1; for (const k of E.goodsOpen(g)) V[k] = (V[k] || 0) + (tight ? 0.7 : 0.15) * (E.priceOf(g, k) / (g.s.mk.p[k] || 1)) * ((V[M.coin] || 0) + (V[M.mail] || 0) * 0.05); }
   // inputs of wanted producers are wanted too
   for (let i = 0; i < 2; i++) for (const k of visible(g)) {
     const th = g.world.things[k]; if (!th.eat || !th.make) continue;
@@ -61,6 +63,7 @@ function unitValue(g, k, V, H, depth = 0) {
   for (const r in th.eat || {}) if (!(E.have(g, r) > 0.55 * E.capOf(g, r)) && !(E.have(g, r) > 200 * th.eat[r] * (E.have(g, k) + 5) && g.r.net[r] >= 0)) v -= th.eat[r] * (g.m.eat[k] ?? 1) * (V[r] || 0) * 0.6;
   // an ingredient is worth what it can become
   if (depth < 1 && th.buy) for (const x of visible(g)) { const f = g.world.things[x].buy?.[k]?.flat; if (!f || E.have(g, k) >= f * 3 + 2) continue; let ok = true; const c = E.costOf(g, x, 1); for (const r in c) if (r !== k && E.have(g, r) < c[r]) ok = false; if (ok) v += (0.7 * Math.max(0, unitValue(g, x, V, H, 1))) / f; }
+  if (th.sell) { const c = E.goodsOpen(g).reduce((s, k) => Math.max(s, E.have(g, k) > 5 ? E.priceOf(g, k) : 0), 0.5); v += th.sell * E.tempo(g) * m * c * (V[g.world.market.coin] || 0) * (g._sell ?? 1); }
   if (th.boost && depth < 1) for (const t in g.world.things) { const T = g.world.things[t]; if (t !== k && (th.boost.to.includes(t) || th.boost.to.includes(T.kind))) v += th.boost.amt * E.have(g, t) * unitValue(g, t, V, H, 1) / (1 + th.boost.amt * E.have(g, k)); }
   const S = g.world.space;
   if (S?.per[k] && depth < 1) { const sp = E.space(g); if (sp.free < sp.room * 0.15) { let bv = 0; for (const b in g.world.things) if (E.spaceUse(g, b) && E.shown(g, 'thing.' + b)) bv = Math.max(bv, unitValue(g, b, V, H, 1)); v += S.per[k] * (g.m.cap.space ?? 1) * bv; } }
@@ -118,6 +121,25 @@ function pickRoad(g, st, R) {
   }
   E.steer(g, best);
 }
+// what goes in the window? what earns most right now, keeping back what the next ideas need
+function pickGoods(g, st, R, tg) {
+  const open = E.goodsOpen(g); if (!E.marketOpen(g) || !open.length) return;
+  if (!st.plan || st.window === 'random') return void (R() < 0.12 && E.putInWindow(g, open[Math.floor(R() * open.length)]));
+  if (st.window === 'fixed') return void E.putInWindow(g, open[open.length - 1]);
+  const need = {}; for (const t of tg) if (t.type === 'idea' || t.type === 'goal' || t.type === 'first') for (const r in t.cost) if (g.world.market.goods[r] && (t.cost[r] - E.have(g, r)) / Math.max(1e-6, (g.r.net[r] || 0) + (g.r.sold[r]?.x || 0)) < (t.type === 'goal' ? 200 : 400)) need[r] = Math.max(need[r] || 0, t.cost[r]);
+  const c = E.sellCap(g, g.r.ph), now = E.inWindow(g), worth = (k) => Math.min(c, Math.max(0, E.have(g, k) - (need[k] || 0)) / 25) * E.priceOf(g, k) * (now.includes(k) ? 1.15 : 1);
+  const best = open.slice().sort((a, b) => worth(b) - worth(a)).slice(0, E.windows(g)); const sell = best.filter((k) => worth(k) > 0); for (const k of now) if (!sell.includes(k)) E.takeOut(g, k); for (const k of sell.reverse()) if (!now.includes(k)) E.putInWindow(g, k);
+}
+// which field where? try every single change, keep the best one if it clearly helps
+function pickLand(g, st, R, tg) {
+  const ring = g.s.ring, open = E.landsOpen(g), hole = ring.findIndex((f) => !f.l);
+  if (!st.plan || st.land === 'random') { if (hole >= 0) E.setLand(g, hole, open[Math.floor(R() * open.length)]); else if (R() < 0.15) E.setLand(g, Math.floor(R() * ring.length), open[Math.floor(R() * open.length)]); return; }
+  const V = values(g, tg), w = {};
+  for (const l of open) { w[l] = 0; for (const k of visible(g)) { const th = g.world.things[k]; if (th.land !== l) continue; const one = (g.r.mul[k] ?? 1) / E.landMul(g, l); for (const r in th.make) w[l] += (E.have(g, k) + 1) * E.outOf(g, k, r, one) * (V[r] || 0); } }
+  const score = (r) => open.reduce((s, l) => s + w[l] * Math.log(E.landMul(g, l, r, true)), 0), base = score(ring); let best = null, bs = base + Math.abs(base) * 0 + Object.values(w).reduce((a, b) => a + b, 0) * (hole >= 0 ? 0 : 0.1);
+  for (let i = 0; i < ring.length; i++) for (const l of open) { if (ring[i].l === l || (hole >= 0 && ring[i].l)) continue; const r = ring.slice(); r[i] = { l, a: 1 }; const s = score(r); if (s > bs) { bs = s; best = [i, l]; } }
+  if (best) E.setLand(g, ...best); else if (hole >= 0) E.setLand(g, hole, open[0]);
+}
 // feed as richly as the flour allows
 function pickFeed(g, st, R) {
   const F = g.world.feed, W = E.feedWays(g); if (!E.feedOpen(g)) return;
@@ -149,6 +171,8 @@ export function play(world, styleName, { seed = 1, maxMin = 90, perks = [], twis
     if (t >= nextPlan) { nextPlan = t + (st.plan ? 4 : 15); if (Object.values(world.things).some((x) => x.crewPool)) st.plan ? crewPlan(g, st, targets(g)) : crewRandom(g, R); }
     if (st.plan) for (const id of g.m.powers) if (!E.powerWait(g, id)) { const p = E.powerOf(g, id); if (p.flip ? t > 20 && E.phase(g).left > 6 : p.go ? E.phase(g).frac > 0.4 : p.burst || p.buff ? t > 60 : p.free ? Object.keys(world.ideas).some((i) => E.ideaState(g, i) === 'open') : true) { if (p.go) pickRoad(g, st, R); E.usePower(g, id); } }
     if (world.feed && Math.floor(t / 5) !== Math.floor((t - dt) / 5)) pickFeed(g, st, R);
+    if (world.market && Math.floor(t / 6) !== Math.floor((t - dt) / 6)) pickGoods(g, st, R, targets(g));
+    if (world.ring && Math.floor(t / 12) !== Math.floor((t - dt) / 12)) pickLand(g, st, R, targets(g));
     if (world.road && E.phase(g).left < 4) pickRoad(g, st, R);
     if (t >= nextOpt) { nextOpt = t + 5; const c = visible(g).filter((k) => world.things[k].buy && E.maxBuy(g, k) > 0).length + Object.keys(world.ideas).filter((i) => E.ideaState(g, i) === 'ready').length; log.options.push([t, c]); }
     if (t >= nextAct) { nextAct = t + st.act * (0.7 + 0.6 * R()); act(g, st, R, log); }

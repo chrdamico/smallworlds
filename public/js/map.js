@@ -8,8 +8,10 @@ export function graph(g) {
     const out = Object.keys(T[k].make || {}).filter((r) => nodes.includes(r)), inn = [...Object.keys(T[k].eat || {}), ...Object.keys(T[k].grow?.eats || {})].filter((r) => nodes.includes(r));
     if ((out.length || inn.length) && (E.count(g, k) > 0 || nodes.includes(k))) links.push({ k, out, inn });
   }
+  if (g.world.market && g.r.sold) { const s = seen.find((k) => T[k].sell), inn = E.inWindow(g), out = [g.world.market.coin, g.world.market.mail].filter((r) => nodes.includes(r)); if (s && E.have(g, s) >= 1 && inn.length && out.length) links.push({ k: s, inn, out }); }
   return { nodes, links };
 }
+const flow = (g, r, k) => (g.world.things[k].sell ? g.r.by[r]?.sold ?? Object.entries(g.r.by[r] || {}).reduce((s, [x, v]) => s + (g.world.market.goods[x] ? v : 0), 0) : g.r.by[r]?.[k] || 0);
 function layout(g, w, h) {
   const { nodes, links } = graph(g), pos = {}, cx = w / 2, cy = h / 2 - 8, rx = Math.min(w / 2 - 66, 170), ry = h / 2 - 82, hubs = [];
   // evenly spaced along the oval, not by angle, so the sides do not get crowded
@@ -28,7 +30,7 @@ function layout(g, w, h) {
   return { nodes, links, pos };
 }
 let L = null, key = '';
-const lay = (g, w, h) => { const G = graph(g), k = [g.world.id, w, h, G.nodes, G.links.map((l) => l.k)].join(); if (k !== key) { key = k; L = layout(g, w, h); } return L; };
+const lay = (g, w, h) => { const G = graph(g), k = [g.world.id, w, h, G.nodes, G.links.map((l) => l.k + (g.world.things[l.k].sell ? l.inn : ''))].join(); if (k !== key) { key = k; L = layout(g, w, h); } return L; };
 export function hit(g, w, h, x, y) { const { pos } = lay(g, w, h); let b = null, bd = 34; for (const k in pos) { const d = Math.hypot(pos[k].x - x, pos[k].y - y) - pos[k].r * 0.4; if (d < bd) { bd = d; b = k; } } return b; }
 // what is held back, worst first
 export function held(g) {
@@ -48,7 +50,7 @@ export function paintMap(cv, g, now, sel) {
     if (!on || v < 1e-3) return; c.globalAlpha = 1; c.fillStyle = col; const n = Math.min(5, 1 + Math.floor(Math.log10(1 + v)));
     for (let j = 0; j < n; j++) { const t = (now / 1700 + j / n + hash(i)) % 1, u = 1 - t; c.beginPath(); c.arc(u * u * a.x + 2 * u * t * mx + t * t * b.x, u * u * a.y + 2 * u * t * my + t * t * b.y, 1.6 + lw * 0.35, 0, 7); c.fill(); }
   };
-  links.forEach((l, i) => { const p = pos[l.k], on = near(l); for (const r of l.inn) if (r !== l.k) line(pos[r], p, g.r.by[r]?.[l.k] || 0, C.bad, on && (!sel || l.k === sel || r === sel || l.out.includes(sel)), i); for (const r of l.out) if (r !== l.k) line(p, pos[r], g.r.by[r]?.[l.k] || 0, C.good, on && (!sel || l.k === sel || r === sel || l.inn.includes(sel)), i + 9); });
+  links.forEach((l, i) => { const p = pos[l.k], on = near(l); for (const r of l.inn) if (r !== l.k) line(pos[r], p, flow(g, r, l.k), C.bad, on && (!sel || l.k === sel || r === sel || l.out.includes(sel)), i); for (const r of l.out) if (r !== l.k) line(p, pos[r], flow(g, r, l.k), C.good, on && (!sel || l.k === sel || r === sel || l.inn.includes(sel)), i + 9); });
   c.textAlign = 'center'; c.textBaseline = 'middle';
   for (const k in pos) {
     const p = pos[k], big = nodes.includes(k), net = g.r.net[k] || 0, slow = !big && (g.r.thr[k] ?? 1) < 0.93; c.globalAlpha = lit.has(k) ? 1 : 0.22;
