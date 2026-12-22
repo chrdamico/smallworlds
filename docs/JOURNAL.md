@@ -1,5 +1,7 @@
 # Journal (newest first)
 
+Christian, 22 Dec 2026: no more hourly sessions. Change things only when he gives feedback or asks.
+
 ## 22 Dec 2026: the keepsake tree, random hills, drags
 Feedback: drags pressed buttons; prestige felt flat and front-loaded; random modifiers yes, but only in some worlds.
 Keepsakes are a tree (4 branches x 4, 1/3/6/10 sparks): new helpers, places and foods, 'two for one', and powers (buttons with a pause: turn the sky, whistle, gallop, good morning, bread fair, eureka, deja vu). Free to take back. Finishing pays 5, then 6, 7 ... 12. Old flat ones are refunded (`perks-old.js` only for games in progress).
