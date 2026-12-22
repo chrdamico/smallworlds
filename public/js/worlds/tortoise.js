@@ -6,6 +6,7 @@ export default {
   colors: { bg: '#231a33', card: '#33274a', ink: '#f6effb', dim: '#b5a6cf', accent: '#ffc46b', good: '#9be59a', bad: '#ff8f96' },
   crewTab: 'Town', strip: 'road',
   road: { start: 'meadow', often: 'market', moods: {
+    comet: { name: 'comet', icon: '☄️', odds: 0.2, all: 3, show: { flag: ['comet'] } },
     rich: { name: 'plenty', icon: '✨', odds: 0.35, good: 2.5 },
     long: { name: 'long stop', icon: '⏳', odds: 0.2, len: 1.7 },
     feast: { name: 'friendly', icon: '🎶', odds: 0.15, all: 1.6 },
@@ -18,6 +19,7 @@ export default {
     bones: { name: 'Old Shells', icon: '🦴', good: 'amber', len: 32, show: { up: ['elders'] }, work: { picker: 0.06, cutter: 0.06, mason: 1, peddler: 0.03, teller: 4.5, seeker: 5.4 }, first: 'Huge empty shells, half in the sand. There are chimneys on them.' },
     town: { name: 'Other Town', icon: '🐢', good: 'everything, a little', len: 40, show: { up: ['meet'] }, work: { crew: 2.2, machine: 1.5 }, first: 'Another tortoise, and another town on it. Everyone waves. Then everyone talks at once.' },
   } },
+  powers: { whistle: { name: 'Whistle', icon: '📯', cool: 15, go: true }, gallop: { name: 'Gallop', icon: '💨', cool: 60, secs: 20, buff: { mul: { machine: 6 } } } },
   space: { name: 'plots', one: 'plot', icon: '🏘️', base: 20, per: { plate: 6 }, use: { crew: 1, machine: 3 } },
   kinds: { stuff: 'Stores', shell: 'The tortoise', crew: 'Townsfolk', machine: 'Workshops' },
   things: {
@@ -38,6 +40,7 @@ export default {
     teller: { name: 'storytellers', one: 'storyteller', icon: '🪕', kind: 'crew', make: { story: 0.3 }, buy: { berry: 15, coin: 2 }, show: { seen: { coin: 6 } }, desc: 'Turns the road into stories. Best at the market.', first: '"It was a dark and wobbly night…"' },
     seeker: { name: 'seekers', one: 'seeker', icon: '🔦', kind: 'crew', make: { amber: 0.15 }, buy: { teller: { flat: 1 }, glass: 6 }, show: { up: ['elders'] }, desc: 'Searches the old shells for amber.', first: 'The lamp goes in through a chimney. It is a very old kitchen.' },
 
+    harp: { name: 'wind harps', one: 'wind harp', icon: '🪁', kind: 'machine', make: { berry: 5, wood: 4, story: 0.15 }, buy: { berry: 100, wood: 40 }, show: { flag: ['harp'], seen: { wood: 25 } }, desc: 'Berries, wood and stories wherever you are.', found: 'The wind up here has a tune. Somebody should build something for it.', first: 'It plays the weather, slightly out of key.' },
     kiln: { name: 'kilns', one: 'kiln', icon: '🏺', kind: 'machine', make: { glass: 1 }, eat: { stone: 2, wood: 3 }, buy: { stone: 60, wood: 80 }, show: { up: ['glass'] }, desc: 'Stone and wood into glass. Best at the coast.', first: 'The tortoise likes the warm spot. It walks a little happier.' },
     orchard: { name: 'orchards', one: 'orchard', icon: '🌳', kind: 'machine', make: { berry: 14 }, buy: { stone: 80, coin: 60 }, show: { up: ['roots'] }, desc: 'Berries wherever you are.', first: 'The trees lean backwards when it walks. They have learned.' },
     mill: { name: 'sawmills', one: 'sawmill', icon: '🪚', kind: 'machine', make: { wood: 12 }, buy: { stone: 80, coin: 60 }, show: { up: ['roots'] }, desc: 'Wood wherever you are.', first: 'It is powered by the wobble.' },

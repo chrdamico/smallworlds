@@ -58,7 +58,9 @@ function unitValue(g, k, V, H, depth = 0) {
     v += o * (V[r] || 0);
     if (g.world.things[r].make && depth < 1) v += o * H * unitValue(g, r, V, H, depth + 1);
   }
-  for (const r in th.eat || {}) if (!(E.have(g, r) > 0.55 * E.capOf(g, r))) v -= th.eat[r] * (g.m.eat[k] ?? 1) * (V[r] || 0) * 0.6;
+  for (const r in th.eat || {}) if (!(E.have(g, r) > 0.55 * E.capOf(g, r)) && !(E.have(g, r) > 200 * th.eat[r] * (E.have(g, k) + 5) && g.r.net[r] >= 0)) v -= th.eat[r] * (g.m.eat[k] ?? 1) * (V[r] || 0) * 0.6;
+  // an ingredient is worth what it can become
+  if (depth < 1 && th.buy) for (const x of visible(g)) { const f = g.world.things[x].buy?.[k]?.flat; if (!f || E.have(g, k) >= f * 3 + 2) continue; let ok = true; const c = E.costOf(g, x, 1); for (const r in c) if (r !== k && E.have(g, r) < c[r]) ok = false; if (ok) v += (0.7 * Math.max(0, unitValue(g, x, V, H, 1))) / f; }
   if (th.boost && depth < 1) for (const t in g.world.things) { const T = g.world.things[t]; if (t !== k && (th.boost.to.includes(t) || th.boost.to.includes(T.kind))) v += th.boost.amt * E.have(g, t) * unitValue(g, t, V, H, 1) / (1 + th.boost.amt * E.have(g, k)); }
   const S = g.world.space;
   if (S?.per[k] && depth < 1) { const sp = E.space(g); if (sp.free < sp.room * 0.15) { let bv = 0; for (const b in g.world.things) if (E.spaceUse(g, b) && E.shown(g, 'thing.' + b)) bv = Math.max(bv, unitValue(g, b, V, H, 1)); v += S.per[k] * (g.m.cap.space ?? 1) * bv; } }
@@ -130,8 +132,8 @@ function crewRandom(g, R) {
   for (let i = 0; i < 3; i++) E.assign(g, pick(), Math.ceil(E.have(g, pool) / 2));
 }
 
-export function play(world, styleName, { seed = 1, maxMin = 90, perks = [], twist = null, over = {}, trace = null } = {}) {
-  const st = { ...STYLES[styleName], ...over }, R = rng(seed), g = E.createGame(world, { perks, twist, seed });
+export function play(world, styleName, { seed = 1, maxMin = 90, perks = [], twist = null, mods = [], over = {}, trace = null } = {}) {
+  const st = { ...STYLES[styleName], ...over }, R = rng(seed), g = E.createGame(world, { perks, twist, mods, seed });
   const log = { buys: [], reveals: [], ideas: [], options: [], bought: {}, starved: 0 };
   const dt = 0.25; let nextAct = 0, nextPlan = 0, tapAcc = 0, idle = 0, nextOpt = 5;
   while (!g.s.done && g.s.t < maxMin * 60) {
@@ -145,6 +147,7 @@ export function play(world, styleName, { seed = 1, maxMin = 90, perks = [], twis
     }
     if (st.plan) for (const k in world.things) if (world.things[k].grow) { const full = E.have(g, k) / E.capOf(g, k); g.s.hold[k] = full > st.hold * 1.3 + 0.1 ? 0.1 : g.s.up.marks ? Math.max(st.hold, 0.25) : st.hold; }
     if (t >= nextPlan) { nextPlan = t + (st.plan ? 4 : 15); if (Object.values(world.things).some((x) => x.crewPool)) st.plan ? crewPlan(g, st, targets(g)) : crewRandom(g, R); }
+    if (st.plan) for (const id of g.m.powers) if (!E.powerWait(g, id)) { const p = E.powerOf(g, id); if (p.flip ? t > 20 && E.phase(g).left > 6 : p.go ? E.phase(g).frac > 0.4 : p.burst || p.buff ? t > 60 : p.free ? Object.keys(world.ideas).some((i) => E.ideaState(g, i) === 'open') : true) { if (p.go) pickRoad(g, st, R); E.usePower(g, id); } }
     if (world.feed && Math.floor(t / 5) !== Math.floor((t - dt) / 5)) pickFeed(g, st, R);
     if (world.road && E.phase(g).left < 4) pickRoad(g, st, R);
     if (t >= nextOpt) { nextOpt = t + 5; const c = visible(g).filter((k) => world.things[k].buy && E.maxBuy(g, k) > 0).length + Object.keys(world.ideas).filter((i) => E.ideaState(g, i) === 'ready').length; log.options.push([t, c]); }
@@ -180,7 +183,7 @@ function act(g, st, R, log) {
     const val = Object.fromEntries(visible(g).filter((k) => E.spaceUse(g, k)).map((k) => [k, unitValue(g, k, V, H)])), low = Object.keys(val).filter((k) => E.have(g, k) > 5).sort((a, b) => val[a] - val[b])[0], hi = us.sort((a, b) => val[b] - val[a])[0];
     if (low && hi && low !== hi && val[hi] > val[low] * 1.8) { E.dismiss(g, low, Math.ceil(E.have(g, low) * 0.1)); const m = E.maxBuy(g, hi); if (m) return void E.buy(g, hi, m); }
   }
-  let best = null, bs = 0;
+  let best = null, bs = 0, big = null, bv = 0; // big: what helps most among things that are pocket money by now
   for (const k of can) {
     const mx = E.maxBuy(g, k); let n = mx >= 40 ? Math.ceil(mx / 3) : mx >= 10 ? Math.min(10, mx) : 1;
     const cost = E.costOf(g, k, n); let c = 1e-6, blocked = false;
@@ -192,7 +195,9 @@ function act(g, st, R, log) {
     if (blocked) continue;
     let val = n * unitValue(g, k, V, H);
     if (W.things[k].crewPool) val = 1e6;
+    if (val > bv && !W.things[k].crewPool && Object.entries(cost).every(([r, v]) => v <= E.have(g, r) * 0.35)) { bv = val; big = [k, n]; }
     const s = val / c; if (s > bs) { bs = s; best = [k, n]; }
   }
+  if (big && R() < 0.4) return void E.buy(g, big[0], big[1]);
   if (best && bs > 0.02 * st.theta) E.buy(g, best[0], best[1]);
 }

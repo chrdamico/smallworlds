@@ -10,7 +10,7 @@ const url = `http://127.0.0.1:${srv.address().port}/?dev`;
 const br = await chromium.launch({ channel: 'chrome', headless: true });
 const marks = (process.argv[2] || '20,120,420,900').split(',').map(Number), errs = [];
 await Promise.all(['rooftops', 'dough', 'underhill', 'tortoise'].map(async (id) => {
-  const ctx = await br.newContext({ viewport: { width: 390, height: 760 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }), p = await ctx.newPage();
+  const ctx = await br.newContext({ viewport: { width: 390, height: 760 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }), p = await ctx.newPage(); p.setDefaultTimeout(8000);
   p.on('pageerror', (e) => errs.push(id + ': ' + e.message)); p.on('console', (m) => m.type() === 'error' && errs.push(id + ': ' + m.text()));
   await p.goto(url); await p.waitForSelector('.world'); if (id === 'rooftops') await p.screenshot({ path: out + 'hub.png' });
   await p.evaluate((i) => __sw.start(i), id); await p.waitForTimeout(400); await p.screenshot({ path: out + id + '-0.png' });

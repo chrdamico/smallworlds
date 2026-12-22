@@ -15,14 +15,16 @@ Christian: loves Shark Game. Hates idle games, wants incremental ones. Chill, ca
 Linear prices (buying in bulk stays fun), promotions that use up a helper, breeders for exponential growth, several resources needed at once at the end, jokes in the log, prestige that changes the next run.
 
 ## Known weak spots
-- Rooftops: the "expert" bot still has odd slow runs (up to 49 min). Looks like bot greed near the end, not proven.
 - Under the Hill: random play sometimes needs over 90 minutes.
-- Mother Dough: the bowl keeps 30% by default, because a player who never drags the line used to starve the dough. The "expert" bot is slower than the sensible one here.
+- Mother Dough: the bowl keeps 30% by default, because a player who never drags the line used to starve the dough.
 - Under the Hill: one of each building is often enough for the bots.
-- The Walking Town: bot runs vary a lot (some take 35-40 min): the greedy bots spend every berry and stall in the middle. Not known if people do the same.
+- A full keepsake tree (88 sparks, ~10 finishes) ends a world in 1-6 minutes. Needs something bigger to aim at by then (longer goals for more sparks?).
 - Bots measure pacing, not fun. Fun needs Christian's feedback.
 
 ## Learned
 - A shared limit (perches) makes choices matter: random play in Rooftops went from ~20% to ~60% slower than planning, same length for planners. `node tools/sweep.mjs` compares variants of a world in seconds.
 - A choice of place only matters if places differ sharply and the options carry a visible, uneven bonus. With mild differences, picking roads at random was as good as planning; now it costs a planner ~20%.
 - Christian (22 Dec): 'feels great', loves day/night ('makes it feel fresh'): every world needs a rule of that kind. Prestige belongs to one world.
+- Christian (22 Dec, evening): liked Mother Dough a lot. Prestige must get stronger the deeper you go, not weaker; a tree; specialising must feel strong; most steps may be '+X%', but some must bring something new. Random properties only in SOME worlds, and heavy there (now: Under the Hill).
+- Keepsake branches are measured with `node tools/branches.mjs`: each full branch should take a 25-minute world to ~10-15, the last step being the biggest.
+- When the bot looks stuck, trace it first (`tools/peek.mjs`): the 'slow runs' in three worlds were the bot never buying cheap ingredients, not the worlds.

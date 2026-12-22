@@ -1,6 +1,6 @@
 import * as E from './engine.js';
 import { WORLDS, byId } from './worlds/index.js';
-import { perksOf, perkEffects } from './perks.js';
+import { perksOf, perkEffects, branchesOf, canTake, spent } from './perks.js';
 import { paintMap, hit, held, graph } from './map.js';
 import { num, signed, time } from './fmt.js';
 import { paint, bowls, bowlRect } from './strips.js';
@@ -14,6 +14,15 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 function el(html) { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstChild; }
 const setT = (n, v) => { if (n && n.textContent !== v) n.textContent = v; };
 const setH = (n, v) => { if (n && n._h !== v) { n._h = v; n.innerHTML = v; } };
+
+// lists rebuild while you play, and a scroll must never press what it started on: swallow the click after a drag
+let downAt = null, dragged = false, finger = -1e9; // finger: when it came down, long ago if it is up
+addEventListener('touchstart', () => { finger = performance.now(); }, { capture: true, passive: true });
+for (const t of ['touchend', 'touchcancel']) addEventListener(t, () => { finger = -1e9; }, { capture: true, passive: true });
+addEventListener('pointerdown', (e) => { downAt = [e.clientX, e.clientY]; dragged = false; }, true);
+addEventListener('pointermove', (e) => { if (downAt && Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 9) dragged = true; }, true);
+addEventListener('pointercancel', () => { dragged = true; }, true);
+addEventListener('click', (e) => { if (dragged && e.detail) { e.preventDefault(); e.stopPropagation(); } dragged = false; downAt = null; }, true);
 
 // ---- what is kept ----------------------------------------------------------
 const meta = S.load();
@@ -32,7 +41,7 @@ const starsOf = (id) => { const w = meta.worlds[id]; return w?.best ? 1 + (w.bes
 function hub() {
   save(); g = null; refs = {}; theme(null); closeSheet();
   const n = el(`<div class="hub"><h1>Small Worlds</h1><p>Each one is a small game with its own rules. You cannot lose. Time stops when you leave.</p><div id="ws"></div>
-    ${meta.moved ? '<p class="note">Keepsakes now belong to one world each. All your ✦ went back to the worlds where you earned them, so you can choose again. A game in progress keeps its bonuses.</p>' : ''}
+    ${meta.moved ? '<p class="note">Keepsakes now belong to one world each, and grow as a tree. All your ✦ are back in the worlds where you earned them, so you can choose again. A game in progress keeps its bonuses.</p>' : ''}
     <div id="app-row"></div><button class="wide" id="fb">Send feedback</button><button class="wide" id="set">App, updates and backup</button><p class="dim" style="text-align:center;margin-top:14px;font-size:12.5px">${esc(VERSION)}</p></div>`);
   $('#set', n).onclick = appSheet;
   for (const w of WORLDS) {
@@ -44,35 +53,48 @@ function hub() {
   }
   $('#fb', n).onclick = feedback; app.replaceChildren(n); appRow();
 }
-function again(w) { // one world: play, twists, keepsakes
-  const rec = (meta.worlds[w.id] ||= S.blank()), run = meta.runs[w.id], have = S.sparks(meta, w.id), P2 = perksOf(w.id);
-  const n = el(`<div><h3>${w.emoji} ${esc(w.name)}</h3><p class="dim">${rec.best ? `Your best is ${time(rec.best)}. ` : ''}★★ under ${w.pars[0]} minutes, ★★★ under ${w.pars[1]}.</p><button class="wide main">${run ? `Continue · ${time(run.t)} in` : rec.best ? 'Play again' : 'Play'}</button>
-    <h3 style="margin-top:20px">Keepsakes <span style="color:var(--accent)">✦ ${have}</span></h3><p class="dim">Only for ${esc(w.name)}${run ? ', from the next start' : ''}. Finish it again to earn more.</p><div id="ps"></div><div id="tw"></div></div>`);
-  $('.main', n).onclick = () => start(w.id, !!run);
-  for (const [k, p] of Object.entries(P2)) {
-    const l = rec.perks[k] || 0, full = l >= p.max, c = p.cost(l), can = !full && have >= c;
-    const row = el(`<div class="card perk"><div class="info"><span class="nm">${p.icon} ${esc(p.name)}<b>${p.max > 1 ? l + '/' + p.max : l ? '✓' : ''}</b></span><span class="fx">${esc(p.desc)}</span></div><button class="buy ${can ? '' : 'no'}">${full ? 'Done' : '✦ ' + c}</button></div>`);
-    $('.buy', row).onclick = () => { if (!can) return; rec.perks[k] = l + 1; save(); const y = sheet.firstChild.scrollTop; hub(); again(w); sheet.firstChild.scrollTop = y; }; $('#ps', n).append(row);
+let picked = {}; // which keepsake is open, per world
+function again(w) { // one world: play, hills or twists, the keepsake tree
+  const rec = (meta.worlds[w.id] ||= S.blank()), run = meta.runs[w.id], have = S.sparks(meta, w.id), all = perksOf(w.id), rolls = w.rolls && rec.best;
+  const n = el(`<div><h3>${w.emoji} ${esc(w.name)}</h3><p class="dim">${rec.best ? `Your best is ${time(rec.best)}. ` : ''}★★ under ${w.pars[0]} minutes, ★★★ under ${w.pars[1]}.</p><button class="wide main" id="go">${run ? `Continue · ${time(run.t)} in` : rec.best ? 'Play again' : 'Play'}</button><div id="hl"></div>
+    <h3 style="margin-top:20px">Keepsakes <span style="color:var(--accent)">✦ ${have}</span></h3><p class="dim">Only for ${esc(w.name)}${run ? ', from the next start' : ''}. The deeper, the stranger.</p><div class="tree"></div><div class="node"></div><div id="tw"></div></div>`);
+  if (rolls && !run) $('#go', n).remove(); else $('#go', n).onclick = () => start(w.id, !!run);
+  if (rolls) { // choose one of three random hills; the offer changes only when one is finished
+    const box = $('#hl', n); if (run) box.append(el('<p class="dim" style="margin-top:12px">Or drop this game and start another hill:</p>')); else box.append(el(`<p class="dim">${esc(w.rolls.intro)}</p>`));
+    for (const mods of E.roll(w, rec.n + 1)) { const h = E.hardness(w, mods), b = el(`<button class="wide hill">${mods.map((m) => { const M = w.rolls.pool[m]; return `<span>${M.icon} <b class="${M.hard ? 'bad' : ''}">${esc(M.name)}</b> <small class="dim">${esc(M.desc)}</small></span>`; }).join('')}${h ? `<em>✦ +${h * 2}</em>` : ''}</button>`); let sure = !run; b.onclick = () => { if (!sure) { sure = true; toast('Tap again to drop the game in progress'); return; } start(w.id, false, null, mods); }; box.append(b); }
   }
-  if (rec.best) { $('#tw', n).append(el('<h3 style="margin-top:20px">With a twist</h3>'), el('<p class="dim">✦ 4 the first time.</p>')); for (const [k, t] of Object.entries(w.twists || {})) { const b = el(`<button class="wide">${esc(t.name)}${rec.twists?.[k] ? ' ✓' : ''}<br><span class="dim" style="font-weight:400">${esc(t.desc)}</span></button>`); let sure = !run; b.onclick = () => { if (!sure) { sure = true; b.textContent = 'Tap again to drop the game in progress'; return; } start(w.id, false, k); }; $('#tw', n).append(b); } }
+  // the tree: one column per branch, each step needs the one above
+  const tree = $('.tree', n), cur = all[picked[w.id]] ? picked[w.id] : (picked[w.id] = Object.keys(all)[0]);
+  for (const B of Object.values(branchesOf(w.id))) {
+    const col = el(`<div><small>${esc(B.name)}</small></div>`);
+    for (const k of Object.keys(B.nodes)) { const p = all[k], l = rec.perks[k] || 0, can = canTake(w.id, rec.perks, k), b = el(`<button class="${l ? 'own' : ''} ${can && have >= p.cost(l) ? 'can' : ''} ${!l && !can ? 'far' : ''} ${k === cur ? 'cur' : ''}" aria-label="${esc(p.name)}"><i>${p.icon}</i><span>${l >= p.max ? '✓' : p.max > 1 && l ? `${l}/${p.max}` : '✦' + p.cost(l)}</span></button>`); b.onclick = () => { picked[w.id] = k; redo(); }; col.append(b); }
+    tree.append(col);
+  }
+  const p = all[cur], l = rec.perks[cur] || 0, full = l >= p.max, can = canTake(w.id, rec.perks, cur), c = p.cost(l), pay = can && have >= c, box = $('.node', n);
+  box.append(el(`<div class="card perk"><div class="info"><span class="nm">${p.icon} ${esc(p.name)}<b>${p.max > 1 ? l + '/' + p.max : ''}</b></span><span class="fx">${esc(p.desc)}</span>${!full && !can ? `<span class="fx bad">Needs ${esc(all[p.needs].name)} first.</span>` : ''}</div><button class="buy ${pay ? '' : 'no'}">${full ? 'Yours' : '✦ ' + c}</button></div>`));
+  const redo = () => { const y = sheet.firstChild.scrollTop; again(w); sheet.firstChild.scrollTop = y; };
+  $('.buy', box).onclick = () => { if (!pay) return; rec.perks[cur] = l + 1; rec.pv = (rec.pv || 0) + 1; save(); hub(); again(w); sheet.firstChild.scrollTop = 1e4; const t = $('.tree', sheet); if (t) t.scrollIntoView({ block: 'center' }); };
+  if (spent(w.id, rec.perks)) { const b = el('<button class="wide quiet">Take all of them back and choose again (free)</button>'); b.onclick = () => { rec.perks = {}; rec.pv = (rec.pv || 0) + 1; save(); hub(); again(w); }; box.append(b); }
+  if (rec.best && !w.rolls) { $('#tw', n).append(el('<h3 style="margin-top:20px">With a twist</h3>'), el('<p class="dim">✦ 5 the first time.</p>')); for (const [k, t] of Object.entries(w.twists || {})) { const b = el(`<button class="wide">${esc(t.name)}${rec.twists?.[k] ? ' ✓' : ''}<br><span class="dim" style="font-weight:400">${esc(t.desc)}</span></button>`); let sure = !run; b.onclick = () => { if (!sure) { sure = true; b.textContent = 'Tap again to drop the game in progress'; return; } start(w.id, false, k); }; $('#tw', n).append(b); } }
   openSheet(n);
 }
 
 // ---- playing -------------------------------------------------------------------
-function start(id, resume, twist) {
+function start(id, resume, twist, mods) {
   closeSheet(); const w = byId[id];
   const old = resume ? meta.runs[id] : null, lv = old ? old.perks || {} : { ...(meta.worlds[id]?.perks || {}) };
-  g = E.createGame(w, { perks: perkEffects(lv, w), save: old, twist, seed: 1 + Math.floor(Math.random() * 1e9) }); g.s.perks = lv; mapSel = null;
+  g = E.createGame(w, { perks: perkEffects(lv, w), save: old, twist, mods, seed: 1 + Math.floor(Math.random() * 1e9) }); g.s.perks = lv; mapSel = null;
   theme(w); tab = 'crew'; sig = ''; newSeen = {}; if (resume) for (const k in g.s.shown) newSeen[k] = 1;
   app.replaceChildren(el(`<div class="top ${P.updateReady() ? 'fresh' : ''}"><canvas></canvas><button class="corner l" aria-label="Back to all worlds">‹</button><button class="corner r" aria-label="Menu">⋯</button></div>`),
     el('<button class="ticker" aria-label="Open the story so far"><span></span></button>'), ...(w.road || w.feed ? [el('<div class="road"></div>')] : []), el('<div class="stock"></div>'), el('<div class="list"></div>'),
-    el('<div class="foot"><div class="amt"></div><div class="tabs"></div></div>'));
+    el('<div class="foot"><div class="powers"></div><div class="amt"></div><div class="tabs"></div></div>'));
   $('.corner.l').onclick = hub; $('.corner.r').onclick = menu; $('.ticker').onclick = story;
   const cv = $('.top canvas'); let drag = null;
   const move = (e) => { if (!drag) return; const r = cv.getBoundingClientRect(), b = bowlRect(g, drag, cv.clientWidth, cv.clientHeight, safeTop()); g.s.hold[drag] = Math.round(Math.max(0, Math.min(0.95, 1 - (e.clientY - r.top - b.y) / b.h)) * 20) / 20; };
   cv.onpointerdown = (e) => { if (w.strip !== 'bowl') return; const x = e.clientX - cv.getBoundingClientRect().left; drag = bowls(g).find((k) => { const b = bowlRect(g, k, cv.clientWidth, cv.clientHeight, safeTop()); return x >= b.x - 10 && x <= b.x + b.w + 12; }); if (drag) { cv.setPointerCapture(e.pointerId); move(e); } };
   cv.onpointermove = move; cv.onpointerup = cv.onpointercancel = () => { drag = null; };
   for (const a of [1, 10, 'max']) { const b = el(`<button data-a="${a}">${a === 'max' ? 'Max' : '×' + a}</button>`); b.onclick = () => { meta.amt = a; amt(); refresh(); }; $('.amt').append(b); }
+  for (const id2 of g.m.powers) { const p = E.powerOf(g, id2), b = el(`<button><i class="bar"></i><span>${p.icon} ${esc(p.name)}</span></button>`); b.onclick = () => { if (E.usePower(g, id2)) { g.r = E.rates(g); if (p.say) toast(p.say); refresh(); } else if (p.free && !E.ideasOpen(g)) toast('No ideas yet.'); }; b._p = id2; $('.powers').append(b); }
   amt(); build(); refresh();
 }
 const amt = () => document.querySelectorAll('.amt button').forEach((b) => b.classList.toggle('on', b.dataset.a === String(meta.amt)));
@@ -86,7 +108,13 @@ const progress = (cost) => Math.min(...Object.entries(cost).map(([r, v]) => (v ?
 const waitText = (cost) => { const t = E.eta(g, cost); if (t === Infinity) { for (const [r, v] of Object.entries(cost)) if (v > E.capOf(g, r)) return 'needs room'; for (const [r, v] of Object.entries(cost)) if (E.have(g, r) < v && !(g.r.net[r] > 1e-9)) return 'need ' + T(r).name; return ''; } return t < 5400 ? time(t) : '1h+'; };
 
 // hold a button to repeat
-function hold(b, fn, rate = 7) { let iv; const stop = () => { clearInterval(iv); iv = null; }; b.onpointerdown = (e) => { if (e.button) return; fn(e); stop(); iv = setInterval(() => (b.isConnected ? fn(e) : stop()), 1000 / rate); }; b.onpointerup = b.onpointerleave = b.onpointercancel = stop; b.oncontextmenu = (e) => e.preventDefault(); b.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fn(e); } }; }
+function hold(b, fn, rate = 7) { // a tap counts when the finger comes up without having moved; a finger that rests repeats; a finger that drags scrolls
+  let iv, wait, from = null; const stop = () => { clearTimeout(wait); clearInterval(iv); iv = wait = null; from = null; };
+  b.onpointerdown = (e) => { if (e.button) return; stop(); from = [e.clientX, e.clientY]; wait = setTimeout(() => { wait = null; if (!b.isConnected) return stop(); fn(e); iv = setInterval(() => (b.isConnected ? fn(e) : stop()), 1000 / rate); }, 320); };
+  b.onpointermove = (e) => { if (from && Math.hypot(e.clientX - from[0], e.clientY - from[1]) > 9) stop(); };
+  b.onpointerup = (e) => { const tap = from && wait; stop(); if (tap) fn(e); };
+  b.onpointerleave = b.onpointercancel = stop; b.oncontextmenu = (e) => e.preventDefault(); b.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fn(e); } };
+}
 
 function structure() { // rebuild the list only when something appears, disappears or changes state
   const W = g.world;
@@ -185,10 +213,11 @@ const per = (k) => { // what one more of these does, right now
 const phaseWork = (k) => { const ph = g.r.ph, o = g.m.night[ph.id], th = T(k); return o?.[k] ?? o?.[th.kind] ?? ph.work?.[k] ?? ph.work?.[th.kind] ?? 1; };
 
 function refresh() {
-  if (!g) return; if (structure() !== sig) build();
+  if (!g) return; if (structure() !== sig && performance.now() - finger > 4000) build(); // never move things under a finger
   const W = g.world;
   for (const [k, R] of Object.entries(refs.stock)) { const n = g.r.net[k] || 0, c = E.capOf(g, k), full = c < Infinity && E.have(g, k) >= c * 0.995; setT(R.n, num(E.have(g, k)) + (T(k).unit || '')); setH(R.s, `${esc(T(k).name)} <em class="${n < -0.005 ? 'bad' : n > 0.005 ? 'good' : ''}">${full ? 'full' : Math.abs(n) > 0.005 ? signed(n) : ''}</em>`); R.b.classList.toggle('full', full); }
   if (refs.space) { const s = E.space(g), full = s.free < 1; setT(refs.space.n, `${num(s.used)}/${num(s.room)}`); setH(refs.space.s, full ? `${W.space.name} <em class="bad">full</em>` : W.space.name); refs.space.b.classList.toggle('full', full); }
+  for (const b of document.querySelectorAll('.powers button')) { const p = E.powerOf(g, b._p), w8 = E.powerWait(g, b._p), on = (g.s.buff?.id === b._p && g.s.t < g.s.buff.until) || (p.free && g.s.free); b.classList.toggle('no', w8 > 0 && !on); b.classList.toggle('live', !!on); setT(b.lastChild, `${p.icon} ${on ? (p.free ? 'Next one is free' : Math.ceil(g.s.buff.until - g.s.t) + 's') : w8 > 0 ? time(w8) : p.name}`); b.firstChild.style.width = 100 * (1 - w8 / p.cool) + '%'; }
   if (W.road) roadRow(); if (W.feed) feedRow();
   if (tab === 'map') setH(refs.map.cap, mapText());
   const last = g.s.log[g.s.log.length - 1]; if (last) setT($('.ticker span'), last.text);
@@ -229,12 +258,12 @@ function about(k) {
 }
 function story() { openSheet(el(`<div><h3>So far</h3>${g.s.log.slice().reverse().map((l) => `<p><span class="dim num" style="font-size:12px">${time(l.t) || '0s'}</span> ${esc(l.text)}</p>`).join('')}</div>`)); }
 function menu() {
-  const w = g.world, tw = w.twists?.[g.s.twist], n = el(`<div><h3>${w.emoji} ${esc(w.name)}</h3><p class="dim num">${time(g.s.t)} so far${tw ? ` · ${esc(tw.name)}: ${esc(tw.desc)}` : ''}<br>★★ under ${w.pars[0]} minutes, ★★★ under ${w.pars[1]}</p>${P.updateReady() ? '<button class="wide main" id="u">Update to the new version</button><p class="dim" style="font-size:13px">Takes a second. You come back right here.</p>' : ''}<button class="wide ${P.updateReady() ? '' : 'main'}" id="a">Send feedback</button><button class="wide" id="b">All worlds</button><button class="wide" id="c">Start this world over</button></div>`);
-  if ($('#u', n)) $('#u', n).onclick = update; $('#a', n).onclick = feedback; $('#b', n).onclick = hub; let sure = false; $('#c', n).onclick = (e) => { if (!sure) { sure = true; e.target.textContent = 'Tap again to start over'; return; } start(w.id, false, g.s.twist); }; openSheet(n);
+  const w = g.world, tw = w.twists?.[g.s.twist], md = (g.s.mods || []).map((m) => w.rolls.pool[m]), n = el(`<div><h3>${w.emoji} ${esc(w.name)}</h3><p class="dim num">${time(g.s.t)} so far${tw ? ` · ${esc(tw.name)}: ${esc(tw.desc)}` : ''}<br>★★ under ${w.pars[0]} minutes, ★★★ under ${w.pars[1]}</p>${md.map((m) => `<p>${m.icon} <b>${esc(m.name)}</b> <span class="dim">${esc(m.desc)}</span></p>`).join('')}${P.updateReady() ? '<button class="wide main" id="u">Update to the new version</button><p class="dim" style="font-size:13px">Takes a second. You come back right here.</p>' : ''}<button class="wide ${P.updateReady() ? '' : 'main'}" id="a">Send feedback</button><button class="wide" id="b">All worlds</button><button class="wide" id="c">Start this world over</button></div>`);
+  if ($('#u', n)) $('#u', n).onclick = update; $('#a', n).onclick = feedback; $('#b', n).onclick = hub; let sure = false; $('#c', n).onclick = (e) => { if (!sure) { sure = true; e.target.textContent = 'Tap again to start over'; return; } start(w.id, false, g.s.twist, g.s.mods); }; openSheet(n);
 }
 function facts() {
   if (!g) return `Shelf · ${VERSION} · keepsakes ${JSON.stringify(Object.fromEntries(Object.entries(meta.worlds).map(([k, v]) => [k, v.perks])))} · best ${JSON.stringify(Object.fromEntries(Object.entries(meta.worlds).map(([k, v]) => [k, Math.round(v.best || 0)])))}`;
-  const s = g.s, W = g.world; return [`${W.id} · ${time(s.t)} · ${VERSION}${s.twist ? ' · twist ' + s.twist : ''} · keepsakes ${JSON.stringify(s.perks)} · taps ${s.clicks}`,
+  const s = g.s, W = g.world; return [`${W.id} · ${time(s.t)} · ${VERSION}${s.twist ? ' · twist ' + s.twist : ''}${s.mods?.length ? ' · ' + s.mods.join('+') : ''} · keepsakes ${JSON.stringify(s.perks)} · taps ${s.clicks}`,
     Object.keys(W.things).filter((k) => s.a[k] >= 0.5).map((k) => k + ' ' + num(s.a[k])).join(', '), 'ideas: ' + Object.entries(s.up).map(([k, t]) => k + '@' + (t / 60).toFixed(1)).join(' ')].join('\n');
 }
 function feedback() {
@@ -247,9 +276,10 @@ function feedback() {
 function finish() {
   const w = g.world, t = g.s.t, rec = (meta.worlds[w.id] ||= S.blank()), tw = g.s.twist; let gain = 0; const why = [];
   const give = (n, s) => { gain += n; why.push(`<tr><td>${s}</td><td>✦ ${n}</td></tr>`); };
-  if (!rec.n) give(6, 'First time'); else give(3, 'Once more');
+  if (!rec.n) give(5, 'First time'); else give(Math.min(12, 5 + rec.n), `Finished ${rec.n + 1} times`);
+  const hard = E.hardness(w, g.s.mods); if (hard) give(hard * 2, 'A hard ' + w.rolls.name);
   rec.n++; const st = 1 + (t <= w.pars[0] * 60) + (t <= w.pars[1] * 60);
-  if (tw && !rec.twists[tw]) { rec.twists[tw] = 1; give(4, w.twists[tw].name); }
+  if (tw && !rec.twists[tw]) { rec.twists[tw] = 1; give(5, w.twists[tw].name); }
   if (!tw) { for (let i = Math.max(2, rec.stars + 1); i <= st; i++) give(3, `Under ${w.pars[i - 2]} minutes`); rec.stars = Math.max(rec.stars, st); } const old = rec.best; if (!tw) rec.best = Math.min(rec.best || Infinity, t); else rec.best ||= t;
   rec.earned += gain; delete meta.runs[w.id]; meta.ended[w.id] = Date.now(); g.ended = true; const f = g; save();
   const n = el(`<div style="text-align:center"><div style="font-size:64px">${w.emoji}</div><h3>${esc(w.goal.name)}</h3><p>${esc(w.goal.end)}</p><p class="num" style="font-size:22px;color:var(--accent)">${'★'.repeat(st)}${'☆'.repeat(3 - st)}</p><p class="num">${time(t)}${old ? ` · best before: ${time(old)}` : ''}</p><table class="num" style="text-align:left">${why.join('')}</table><button class="wide main">Choose keepsakes</button><button class="wide" id="f">Send feedback</button></div>`);

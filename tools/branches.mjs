@@ -1,0 +1,6 @@
+// How strong is each keepsake branch, step by step? node tools/branches.mjs [world]   (median minutes of 4 sensible runs)
+import { WORLDS } from '../public/js/worlds/index.js'; import { branchesOf, perksOf } from '../public/js/perks.js'; import { runAll } from './pool.mjs';
+const jobs = [], rows = [], only = process.argv[2]; const add = (world, perks) => { const at = jobs.length; for (const seed of [1, 2, 3, 4]) jobs.push({ world, style: 'sensible', opts: { seed, maxMin: 120 }, perks }); return at; };
+for (const w of WORLDS.filter((w) => !only || w.id === only)) { const P = perksOf(w.id), base = add(w.id, {}); rows.push([w.id, 'none', [base]]); for (const [b, B] of Object.entries(branchesOf(w.id))) { const l = {}, ats = []; for (const k of Object.keys(B.nodes)) { l[k] = P[k].max; ats.push(add(w.id, { ...l })); } rows.push([w.id, b, ats]); } rows.push([w.id, 'all', [add(w.id, Object.fromEntries(Object.entries(P).map(([k, p]) => [k, p.max])))]]); }
+const res = await runAll(jobs), med = (i) => { const a = [0, 1, 2, 3].map((x) => res[i + x].time / 60).sort((a, b) => a - b); return ((a[1] + a[2]) / 2).toFixed(1); };
+for (const [w, b, ats] of rows) console.log(w.padEnd(10), b.padEnd(8), ats.map(med).join(' → ')); process.exit();

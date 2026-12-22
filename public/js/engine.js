@@ -9,7 +9,7 @@ export function createGame(world, opts = {}) {
     perks: opts.perks || [], // list of effect objects
     s: opts.save || {
       w: world.id, t: 0, a: {}, seen: {}, up: {}, off: {}, goal: {}, shown: {}, log: [], gauge: {}, done: false,
-      twist: opts.twist || null, clicks: 0, bought: {},
+      twist: opts.twist || null, mods: opts.mods || [], clicks: 0, bought: {},
     },
     m: null, r: null, events: [],
   };
@@ -19,6 +19,7 @@ export function createGame(world, opts = {}) {
   rebuild(g);
   if (world.road && !s.road) { s.road = { seed: opts.seed || 1, i: 0, at: world.road.start, t: 0, next: [], pick: null }; s.road.next = forks(g); }
   if (!opts.save) {
+    if (g.m.know.length) { for (const id of g.m.know) if (world.ideas[id]) s.up[id] = 0.01; rebuild(g); }
     for (const [k, th] of Object.entries(world.things)) if (th.start) add(g, k, th.start);
     for (const [k, v] of Object.entries(g.m.start)) if (world.things[k]) add(g, k, v);
     if (world.intro) log(g, world.intro, 'story');
@@ -35,16 +36,21 @@ export function log(g, text, kind = '') {
 }
 
 const EMPTY = () => ({ mul: {}, eat: {}, cost: {}, res: {}, cap: {}, grow: {}, syn: [], all: 1, ideas: 1, goal: 1, tap: 1,
-  start: {}, night: {}, phaseLen: {}, bothWays: false, gaugeWide: 0, show: {}, forks: 0 });
+  start: {}, night: {}, phaseLen: {}, bothWays: false, gaugeWide: 0, show: {}, forks: 0,
+  flag: {}, gives: {}, know: [], powers: [], burst: 0, makes: {} });
 
 export function applyEffect(m, e) {
   if (!e) return;
-  for (const k of ['mul', 'eat', 'cost', 'res', 'cap', 'grow', 'phaseLen']) for (const [t, v] of Object.entries(e[k] || {})) m[k][t] = (m[k][t] ?? 1) * v;
+  for (const k of ['mul', 'eat', 'cost', 'res', 'cap', 'grow', 'phaseLen', 'gives']) for (const [t, v] of Object.entries(e[k] || {})) m[k][t] = (m[k][t] ?? 1) * v;
   for (const k of ['all', 'ideas', 'goal', 'tap']) if (e[k]) m[k] *= e[k];
   if (e.syn) m.syn.push(...[].concat(e.syn));
   for (const [t, v] of Object.entries(e.start || {})) m.start[t] = (m.start[t] || 0) + v;
   // phase: {night:{pigeon:1}} overrides how much a thing works in a phase of the clock
-  for (const [p, o] of Object.entries(e.phase || {})) m.night[p] = { ...(m.night[p] || {}), ...o };
+  for (const [p, o] of Object.entries(e.phase || {})) { const q = (m.night[p] ||= {}); for (const [k, v] of Object.entries(o)) q[k] = Math.max(q[k] ?? 0, v); }
+  for (const f of [].concat(e.flag || [])) m.flag[f] = true;
+  m.know.push(...[].concat(e.know || [])); m.powers.push(...[].concat(e.power || []));
+  if (e.burst) m.burst += e.burst; // seconds of work, paid out whenever the phase or place changes
+  for (const [k, o] of Object.entries(e.makes || {})) m.makes[k] = { ...(m.makes[k] || {}), ...o }; // a thing that makes something by just being there
   if (e.bothWays) m.bothWays = true;
   if (e.forks) m.forks += e.forks;
   if (e.gaugeWide) m.gaugeWide += e.gaugeWide;
@@ -56,6 +62,8 @@ export function rebuild(g) {
   for (const p of g.perks) applyEffect(m, p);
   const tw = g.world.twists?.[g.s.twist];
   if (tw) applyEffect(m, tw.do);
+  for (const id of g.s.mods || []) applyEffect(m, g.world.rolls?.pool[id]?.do);
+  if (g.s.buff) applyEffect(m, powerOf(g, g.s.buff.id)?.buff);
   for (const [id, u] of Object.entries(g.world.ideas)) if (g.s.up[id]) applyEffect(m, u.do);
   g.m = m;
 }
@@ -72,6 +80,7 @@ export function meets(g, c) {
   if (!c) return true;
   for (const [k, v] of Object.entries(c.seen || {})) if ((g.s.seen[k] || 0) < v) return false;
   for (const [k, v] of Object.entries(c.have || {})) if (have(g, k) < v) return false;
+  for (const f of c.flag || []) if (!g.m.flag[f]) return false;
   for (const u of c.up || []) if (!g.s.up[u]) return false;
   if (c.any && !c.any.some((u) => g.s.up[u])) return false;
   if (c.crowded) { const x = space(g); if (x.used < c.crowded * x.room) return false; }
@@ -90,7 +99,7 @@ function forks(g) {
   if (list.includes(W.often)) r.last = r.i;
   // every road has a mood: some are plain, some are rich, long or friendly
   r.moods = {}; const M = Object.entries(W.moods || {});
-  if (r.i > 0) for (const k of list) { let x = dice(r.seed + r.i * 977 + 13, Object.keys(W.places).indexOf(k)); for (const [id, m] of M) if ((x -= m.odds) < 0) { r.moods[k] = id; break; } }
+  if (r.i > 0) for (const k of list) { let x = dice(r.seed + r.i * 977 + 13, Object.keys(W.places).indexOf(k)); for (const [id, m] of M) if (meets(g, m.show) && (x -= m.odds) < 0) { r.moods[k] = id; break; } }
   return list;
 }
 export const moodOf = (g, k) => g.world.road.moods?.[k === g.s.road.at ? g.s.road.mood : g.s.road.moods?.[k]];
@@ -108,7 +117,7 @@ export function phase(g) {
   if (!c) return null;
   const lens = c.phases.map((p) => p.len * (g.m.phaseLen[p.id] ?? 1));
   const total = lens.reduce((a, b) => a + b, 0);
-  let x = g.s.t % total;
+  let x = (g.s.t + (g.s.skew || 0)) % total;
   for (let i = 0; i < lens.length; i++) {
     if (x < lens[i]) return { ...c.phases[i], frac: x / lens[i], left: lens[i] - x, len: lens[i] };
     x -= lens[i];
@@ -132,12 +141,13 @@ export function gaugeTarget(g) {
 export function gaugeMul(g, v = g.s.gauge.v ?? 1) {
   const G = g.world.gauge;
   if (!G) return 1;
+  if (g.m.flag.dragon) return 1 + (G.best - 1) * 2;
   const lo = G.sweet[0] - g.m.gaugeWide, hi = G.sweet[1] + g.m.gaugeWide;
   if (v >= lo && v <= hi) return G.best;
   if (v < lo) return G.low + (G.best - G.low) * Math.max(0, v / lo) ** 1.5;
   return Math.max(G.low, G.best - (v - hi) * (G.best - G.low) * 1.2);
 }
-export const gaugeOn = (g) => !!g.world.gauge && meets(g, g.world.gauge.show);
+export const gaugeOn = (g) => !!g.world.gauge && (!!g.m.flag.dragon || meets(g, g.world.gauge.show));
 
 // ---- capacity and living stock -----------------------------------------
 export function capOf(g, k) {
@@ -171,6 +181,7 @@ export const holdOf = (g, k) => (g.world.things[k].grow ? g.s.hold[k] ?? g.world
 export const spare = (g, k) => (g.world.things[k].grow ? Math.max(0, have(g, k) - holdOf(g, k) * capOf(g, k)) : have(g, k));
 
 // ---- space: some things take up room that is shared ----------------------
+export const givesOf = (g, k) => (g.world.things[k].gives || 1) * (g.m.gives[k] ?? 1) * (g.m.gives[g.world.things[k].kind] ?? 1);
 export const spaceUse = (g, k) => (g.world.space ? g.world.space.use[k] ?? g.world.space.use[g.world.things[k].kind] ?? 0 : 0);
 export function space(g) {
   const S = g.world.space; if (!S) return null;
@@ -179,15 +190,16 @@ export function space(g) {
   for (const k in g.world.things) { const u = spaceUse(g, k); if (u) used += u * have(g, k); }
   return { room, used, free: Math.max(0, room - used) };
 }
-const spaceCost = (g, k) => spaceUse(g, k) * (g.world.things[k].gives || 1) - Object.entries(g.world.things[k].buy || {}).reduce((s, [r, c]) => s + (c.flat ? c.flat * spaceUse(g, r) : 0), 0);
+const spaceCost = (g, k) => spaceUse(g, k) * givesOf(g, k) - Object.entries(g.world.things[k].buy || {}).reduce((s, [r, c]) => s + (c.flat ? c.flat * spaceUse(g, r) : 0), 0);
 export const noRoom = (g, k) => { const c = g.world.space ? spaceCost(g, k) : 0; return c > 0 && space(g).free + 1e-9 < c; };
 export function dismiss(g, k, n) { n = Math.min(n, Math.floor(have(g, k)) - 1); if (n < 1) return 0; add(g, k, -n); g.events.push({ type: 'dismiss', k, n }); g.r = rates(g); return n; }
 
 // ---- production --------------------------------------------------------
+const per = (g, p) => (p === '@ideas' ? Object.keys(g.s.up).length : have(g, p));
 export function unitMul(g, k, ph = phase(g)) {
   const th = g.world.things[k], m = g.m;
   let x = (m.mul[k] ?? 1) * (m.mul[th.kind] ?? 1) * m.all * phaseMul(g, ph, k, th);
-  for (const y of m.syn) if (y.to === k || y.to === th.kind || y.to === 'all') x *= 1 + y.amt * Math.min(y.max ?? Infinity, y.log ? Math.log10(1 + have(g, y.per)) : have(g, y.per));
+  for (const y of m.syn) if (y.to === k || y.to === th.kind || y.to === 'all') x *= 1 + y.amt * Math.min(y.max ?? Infinity, y.log ? Math.log10(1 + per(g, y.per)) : per(g, y.per));
   for (const [b, B] of boosters(g.world)) if (B.to.includes(k) || B.to.includes(th.kind)) x *= 1 + B.amt * have(g, b);
   if (g.world.gauge && (th.pool || th.warm) && gaugeOn(g)) x *= gaugeMul(g);
   return x;
@@ -244,6 +256,7 @@ export function rates(g) {
       cons[r] = (cons[r] || 0) + x; (by[r] ||= {})[k] = ((by[r] || {})[k] || 0) - x;
     }
   }
+  for (const [k, o] of Object.entries(g.m.makes)) for (const [r, v] of Object.entries(o)) { const x = v * have(g, k) * (g.m.res[r] ?? 1); if (x) { prod[r] = (prod[r] || 0) + x; (by[r] ||= {})[k] = ((by[r] || {})[k] || 0) + x; } }
   const net = {};
   for (const k in T) net[k] = (prod[k] || 0) - (cons[k] || 0);
   return { prod, cons, net, by, thr, mul, ph };
@@ -252,7 +265,9 @@ export function rates(g) {
 export function step(g, dt) {
   if (g.s.done) return;
   const before = g.r?.ph?.id;
+  if (g.s.buff && g.s.t >= g.s.buff.until) { delete g.s.buff; rebuild(g); }
   g.r = rates(g);
+  if (g.m.burst && before && g.r.ph && before !== g.r.ph.id) burst(g, g.m.burst);
   let free = g.world.space ? space(g).free : 0;
   for (const k in g.r.net) {
     let d = g.r.net[k] * dt;
@@ -266,7 +281,7 @@ export function step(g, dt) {
   }
   if (g.world.gauge) {
     const v = g.s.gauge.v ?? 1;
-    g.s.gauge.v = v + (gaugeTarget(g) - v) * Math.min(1, dt / (g.world.gauge.lag || 6));
+    g.s.gauge.v = v + ((g.m.flag.dragon ? 1.1 : gaugeTarget(g)) - v) * Math.min(1, dt / (g.world.gauge.lag || 6));
   }
   g.s.t += dt;
   if (g.world.road) walk(g, dt);
@@ -295,6 +310,32 @@ export function reveal(g) {
 }
 export const ideasOpen = (g) => meets(g, g.world.ideasShow);
 export const shown = (g, key) => !!g.s.shown[key];
+
+// ---- powers: buttons with a pause, unlocked by keepsakes ------------------
+// burst: seconds of everybody's work at once · flip: next phase of the clock · go: on to the next place · fill: bowls · free: the next idea · buff + secs
+const SHARED = { deja: { name: 'Déjà vu', icon: '🌀', cool: 60, burst: 30, say: 'You have been here before.' } };
+export const powerOf = (g, id) => g.world.powers?.[id] || SHARED[id];
+export function burst(g, secs) { for (const k in g.world.things) if (g.world.things[k].kind === 'stuff') { const x = (g.r.prod[k] || 0) * secs; if (x > 0) add(g, k, Math.min(x, Math.max(0, capOf(g, k) - have(g, k)))); } }
+export const powerWait = (g, id) => Math.max(0, (g.s.cool?.[id] ?? 0) - g.s.t);
+export function usePower(g, id) {
+  const p = powerOf(g, id); if (!p || !g.m.powers.includes(id) || powerWait(g, id) > 0 || (p.free && !ideasOpen(g))) return false;
+  (g.s.cool ||= {})[id] = g.s.t + p.cool;
+  if (p.burst) burst(g, p.burst);
+  if (p.flip) g.s.skew = (g.s.skew || 0) + phase(g).left + 1e-6;
+  if (p.go) g.s.road.t = 1e9;
+  if (p.fill) for (const k in g.world.things) if (g.world.things[k].grow && g.s.seen[k]) add(g, k, Math.max(0, capOf(g, k) * p.fill - have(g, k)));
+  if (p.free) g.s.free = 1;
+  if (p.buff) { g.s.buff = { id, until: g.s.t + p.secs }; rebuild(g); }
+  g.events.push({ type: 'power', id }); return true;
+}
+
+// ---- rolls: every new game of such a world comes with random properties ----
+export function roll(world, seed) {
+  const R = world.rolls, ids = Object.keys(R.pool), out = [];
+  for (let i = 0; i < R.pick; i++) { const l = ids.map((id, j) => [dice(seed * 31 + i * 7 + 5, j + 1), id]).sort((a, b) => a[0] - b[0]).map((x) => x[1]), got = [], not = new Set(); for (const id of l) { if (got.length >= R.each) break; if (not.has(id)) continue; got.push(id); for (const n of R.pool[id].not || []) not.add(n); } out.push(got); }
+  return out;
+}
+export const hardness = (world, mods) => (mods || []).filter((id) => world.rolls?.pool[id]?.hard).length;
 
 // ---- buying ---------------------------------------------------------------
 // cost entry: {flat:n} the same each time · number n: n, 2n, 3n… · {b,s}: b + s·owned · {b,x}: b · x^owned
@@ -331,7 +372,7 @@ export function buy(g, k, n = 1) {
   for (const [r, v] of Object.entries(costOf(g, k, n))) add(g, r, -v);
   const first = !g.s.bought[k];
   g.s.bought[k] = (g.s.bought[k] || 0) + n;
-  add(g, k, n * (th.gives || 1));
+  add(g, k, n * givesOf(g, k));
   if (th.also) for (const [r, v] of Object.entries(th.also)) add(g, r, v * n);
   if (first && th.first) log(g, th.first);
   g.events.push({ type: 'buy', k, n });
@@ -353,7 +394,7 @@ export function assign(g, k, n) {
 export const headcount = (g, p) => Object.entries(g.world.things).reduce((s, [k, th]) => s + (k === p || th.pool === p ? have(g, k) : 0), 0);
 export function toggle(g, k) { if (g.s.off[k]) delete g.s.off[k]; else g.s.off[k] = 1; g.r = rates(g); }
 
-export const ideaCost = (g, id) => Object.fromEntries(Object.entries(g.world.ideas[id].cost).map(([r, v]) => [r, Math.ceil(v * g.m.ideas)]));
+export const ideaCost = (g, id) => g.s.free ? {} : Object.fromEntries(Object.entries(g.world.ideas[id].cost).map(([r, v]) => [r, Math.ceil(v * g.m.ideas)]));
 export function ideaState(g, id) {
   const u = g.world.ideas[id];
   if (g.s.up[id]) return 'done';
@@ -364,7 +405,7 @@ export function ideaState(g, id) {
 export function buyIdea(g, id) {
   if (ideaState(g, id) !== 'ready') return false;
   for (const [r, v] of Object.entries(ideaCost(g, id))) add(g, r, -v);
-  g.s.up[id] = g.s.t || 0.01;
+  delete g.s.free; g.s.up[id] = g.s.t || 0.01;
   rebuild(g);
   for (const [k, v] of Object.entries(g.world.ideas[id].do?.give || {})) add(g, k, v);
   log(g, g.world.ideas[id].after || g.world.ideas[id].name + '.', 'idea');
@@ -391,7 +432,7 @@ export function tap(g, id) {
   return out;
 }
 
-export const goalNeed = (g, r) => Math.ceil(g.world.goal.needs[r] * g.m.goal);
+export const goalNeed = (g, r) => Math.ceil(g.world.goal.needs[r] * (g.world.goal.keep?.includes(r) ? 1 : g.m.goal));
 export function payGoal(g, r) {
   if (!shown(g, 'goal') || g.s.goal[r] || have(g, r) < goalNeed(g, r)) return false;
   if (!g.world.goal.keep?.includes(r)) add(g, r, -goalNeed(g, r));

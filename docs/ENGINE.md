@@ -16,3 +16,6 @@ A world is one data file in `public/js/worlds/`, listed in `index.js`. No code i
 - `road`: `{start, often, moods, places: {id: {name, icon, good, len, work, show, first}}}`: like `clock`, but the player picks the next place (`steer`). `often` is offered at least every third stop. Effects: `forks: 1` (one more option), `phaseLen: {all}`
 - Keepsakes: `perks.js`, `COMMON` for all worlds plus `OWN[world]`. A run stores the levels it started with in `s.perks`
 - `feed`: `{thing, food, name, show, found, ways: {id: {name, icon, grow, eats, show}}}`: a dial for a growing thing, growth against food. The first way is the default
+- Keepsake effects on top of the idea language: `flag` (unlocks anything with `show: {flag: [..]}`), `know` (ideas known from the start), `gives: {bird: 2}` (two for one), `burst: n` (n seconds of work at every change of phase or place), `makes: {dough: {coin: 0.06}}`, `power: id`, `syn.per: '@ideas'`
+- `powers`: `{id: {name, icon, cool, burst|flip|go|fill|free|buff+secs}}`
+- `rolls`: `{pick, each, name, intro, pool: {id: {name, icon, desc, do, hard, not}}}`: random properties per game

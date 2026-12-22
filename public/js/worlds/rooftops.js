@@ -10,6 +10,7 @@ export default {
     { id: 'day', name: 'Day', len: 45, work: { rat: 0.1 } },
     { id: 'night', name: 'Night', len: 30, work: { bird: 0.3 } },
   ] },
+  powers: { turn: { name: 'Turn the sky', icon: '🌗', cool: 18, flip: true } },
   space: { name: 'perches', one: 'perch', icon: '🏠', base: 16, per: { roof: 10 }, use: { bird: 1 } },
   kinds: { stuff: 'Pile', roof: 'Roofs', bird: 'Flock', rat: 'Night shift', machine: 'Contraptions' },
   things: {
@@ -34,11 +35,13 @@ export default {
       desc: 'Each crow makes all birds work 4% better.', first: 'The crow has a clipboard. Nobody gave it a clipboard.' },
     rat: { name: 'rats', one: 'rat', icon: '🐀', kind: 'rat', make: { crumb: 6, shiny: 0.12 }, buy: { crumb: 40, twig: 20 }, show: { up: ['truce'] },
       desc: 'Works the bins at night.', first: 'The rat signs the truce with a tiny, terrible signature.' },
+    bats: { name: 'bats', one: 'bat', icon: '🦇', kind: 'rat', make: { crumb: 4, twig: 3, shiny: 0.12, gossip: 0.1 }, buy: { crumb: 20, twig: 4 }, show: { flag: ['bats'], seen: { twig: 20 } }, desc: 'Brings a bit of everything at night. Needs no perch.', found: 'Someone is already sleeping under the edge of the roof. Upside down.', first: 'It says hello in a voice only the rats can hear.' },
     smelter: { name: 'smelter rats', one: 'smelter rat', icon: '🔥', kind: 'rat', make: { cooium: 0.5 }, eat: { shiny: 1.5, crumb: 20 }, buy: { rat: { flat: 1 }, twig: 150, shiny: 25 }, show: { up: ['cooium'] },
       desc: 'Melts shinies into cooium at night.', first: 'It smells like hot pennies and ambition.' },
     ratking: { name: 'rat nurseries', one: 'rat nursery', icon: '🧀', kind: 'rat', make: { rat: 0.03 }, buy: { rat: { flat: 3 }, crumb: 400, cooium: 5 }, show: { up: ['nursery'] },
       desc: 'More rats.', first: 'You asked for more rats. There are more rats.' },
 
+    windup: { name: 'wind-up pigeons', one: 'wind-up pigeon', icon: '🤖', kind: 'machine', make: { crumb: 8, twig: 5 }, buy: { twig: 90, shiny: 4 }, show: { flag: ['windup'], seen: { shiny: 3 } }, desc: 'Crumbs and twigs, day and night. Needs no perch.', found: 'In the attic stands a toy pigeon with a key in its back.', first: 'Krrrk. Krrrk. Coo.' },
     cannon: { name: 'crumb cannons', one: 'crumb cannon', icon: '💥', kind: 'machine', make: { crumb: 160 }, buy: { cooium: 15, twig: 300 }, show: { up: ['machines'] },
       desc: 'Aims at bakeries. Never sleeps.', first: 'The first shot hits a croissant stand. Direct hit. Buttery.' },
     loom: { name: 'twig looms', one: 'twig loom', icon: '🧵', kind: 'machine', make: { twig: 110 }, buy: { cooium: 15, crumb: 1500 }, show: { up: ['machines'] },

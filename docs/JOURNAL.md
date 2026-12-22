@@ -1,5 +1,11 @@
 # Journal (newest first)
 
+## 22 Dec 2026: the keepsake tree, random hills, drags
+Feedback: drags pressed buttons; prestige felt flat and front-loaded; random modifiers yes, but only in some worlds.
+Keepsakes are a tree (4 branches x 4, 1/3/6/10 sparks): new helpers, places and foods, 'two for one', and powers (buttons with a pause: turn the sky, whistle, gallop, good morning, bread fair, eureka, deja vu). Free to take back. Finishing pays 5, then 6, 7 ... 12. Old flat ones are refunded (`perks-old.js` only for games in progress).
+Under the Hill: from the second game on, pick one of three hills with 3 of 18 random properties each (`rolls`), hard ones pay +2.
+Buttons fire on release and never after a drag; `node tools/touch.mjs` checks it with a real finger. Bots buy ingredients now, which removed the 35-50 minute outliers.
+
 ## 22 Dec 2026: feeding the dough
 Mother Dough: flour was never scarce. Now you choose how richly the dough eats (plain, rich, feast), growth against flour (engine: `feed`). Two new recipes. Base growth halved, recipes x1.4, goal x2: planner ~23 min (was 17), random ~54.
 The bowl keeps 30% by default (was 10%): never touching the line starved the dough, random play took 87 min with it.

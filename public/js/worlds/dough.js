@@ -5,9 +5,11 @@ export default {
   intro: 'You inherit a bakery, a debt, and a bowl. Something in the bowl says good morning.',
   colors: { bg: '#2a1c17', card: '#3b2a22', ink: '#fbf1e3', dim: '#c9a994', accent: '#ff9d5c', good: '#b9dd8a', bad: '#ff8a80' },
   crewTab: 'Bakery', strip: 'bowl', stripThing: 'dough',
+  powers: { rise: { name: 'Good morning!', icon: '⏰', cool: 45, fill: 0.97 }, fair: { name: 'Bread fair', icon: '🎪', cool: 60, secs: 20, buff: { mul: { guest: 6 } } } },
   feed: { thing: 'dough', food: 'flour', name: 'Feed it', show: { seen: { flour: 90 } }, found: 'The dough looks at the flour, then at you. You decide how well it eats.', ways: {
     plain: { name: 'Plain', icon: '🥣', grow: 1, eats: 1 },
     rich: { name: 'Rich', icon: '🍯', grow: 2, eats: 5 },
+    honey: { name: 'Honey', icon: '🐝', grow: 3, eats: 2, show: { flag: ['honey'] } },
     feast: { name: 'Feast', icon: '🎂', grow: 3.5, eats: 16, show: { up: ['feast'] } },
   } },
   kinds: { stuff: 'Pantry', cellar: 'Bowls', crew: 'Staff', guest: 'Guests', machine: 'Machines' },
@@ -34,6 +36,7 @@ export default {
 
     school: { name: 'night schools', one: 'night school', icon: '🏫', kind: 'crew', make: { kneader: 0.04, miller: 0.03 }, buy: { coin: 400, loaf: 60 }, show: { up: ['school'] }, desc: 'Graduates kneaders and millers.', first: 'Lesson one: wash your hands. Lesson two: wash them again.' },
     tour: { name: 'tour guides', one: 'tour guide', icon: '🚩', kind: 'guest', make: { regular: 0.04 }, buy: { regular: { flat: 2 }, coin: 300, black: 6 }, show: { up: ['tours'] }, desc: 'Brings new regulars.', first: '"And on your left, bread."' },
+    clay: { name: 'clay ovens', one: 'clay oven', icon: '🧱', kind: 'machine', make: { loaf: 12 }, eat: { dough: 4 }, buy: { coin: 70, flour: 150 }, show: { flag: ['clay'], seen: { coin: 50 } }, desc: 'Three loaves from one dough.', found: 'Behind the bakery stands an oven nobody remembers building. It is warm.', first: 'It puffs once, like someone clearing their throat.' },
     mill: { name: 'windmills', one: 'windmill', icon: '🌬️', kind: 'machine', make: { flour: 120 }, buy: { coin: 1500, loaf: 200 }, show: { up: ['wind'] }, desc: 'A lot of flour.', first: 'It turns even without wind. You decide not to notice.' },
     hook: { name: 'dough hooks', one: 'dough hook', icon: '🪝', kind: 'machine', make: { loaf: 180 }, eat: { dough: 120 }, buy: { coin: 2500, buzz: 60 }, show: { up: ['hooks'] }, desc: 'Three loaves from two doughs.', first: 'The dough finds it relaxing.' },
     still: { name: 'rye engines', one: 'rye engine', icon: '⚙️', kind: 'machine', make: { black: 50 }, eat: { sour: 50, flour: 60 }, buy: { coin: 9000, black: 200 }, show: { up: ['ryeengine'] }, desc: 'Black bread by the metre.', first: 'It frowns exactly like the rye bakers.' },
