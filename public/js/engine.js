@@ -17,6 +17,7 @@ export function createGame(world, opts = {}) {
   for (const k of ['a', 'seen', 'up', 'off', 'goal', 'shown', 'gauge', 'bought', 'hold']) s[k] ||= {};
   s.log ||= [];
   rebuild(g);
+  if (world.road && !s.road) { s.road = { seed: opts.seed || 1, i: 0, at: world.road.start, t: 0, next: [], pick: null }; s.road.next = forks(g); }
   if (!opts.save) {
     for (const [k, th] of Object.entries(world.things)) if (th.start) add(g, k, th.start);
     for (const [k, v] of Object.entries(g.m.start)) if (world.things[k]) add(g, k, v);
@@ -34,7 +35,7 @@ export function log(g, text, kind = '') {
 }
 
 const EMPTY = () => ({ mul: {}, eat: {}, cost: {}, res: {}, cap: {}, grow: {}, syn: [], all: 1, ideas: 1, goal: 1, tap: 1,
-  start: {}, night: {}, phaseLen: {}, bothWays: false, gaugeWide: 0, show: {}, unlock: {} });
+  start: {}, night: {}, phaseLen: {}, bothWays: false, gaugeWide: 0, show: {}, forks: 0 });
 
 export function applyEffect(m, e) {
   if (!e) return;
@@ -45,6 +46,7 @@ export function applyEffect(m, e) {
   // phase: {night:{pigeon:1}} overrides how much a thing works in a phase of the clock
   for (const [p, o] of Object.entries(e.phase || {})) m.night[p] = { ...(m.night[p] || {}), ...o };
   if (e.bothWays) m.bothWays = true;
+  if (e.forks) m.forks += e.forks;
   if (e.gaugeWide) m.gaugeWide += e.gaugeWide;
   for (const k of [].concat(e.show || [])) m.show[k] = true;
 }
@@ -78,7 +80,30 @@ export function meets(g, c) {
 }
 
 // ---- clock -------------------------------------------------------------
+// ---- road: like a clock, but the player chooses what comes next ----------
+const dice = (a, b) => { let x = Math.imul(a ^ 0x9e3779b9, 0x85ebca6b) ^ Math.imul(b + 0x632be5ab, 0xc2b2ae35); x = Math.imul(x ^ (x >>> 15), 0x27d4eb2f); return ((x ^ (x >>> 13)) >>> 0) / 4294967296; };
+function forks(g) {
+  const W = g.world.road, r = g.s.road, open = Object.keys(W.places).filter((k) => k !== r.at && meets(g, W.places[k].show)), n = Math.min(open.length, 2 + g.m.forks);
+  const list = open.map((k, j) => [dice(r.seed + r.i * 101, j), k]).sort((a, b) => a[0] - b[0]).map((x) => x[1]).slice(0, n);
+  // the place you always need is never far away
+  if (W.often && r.at !== W.often && !list.includes(W.often) && r.i - (r.last ?? 0) >= 2) list[n - 1] = W.often;
+  if (list.includes(W.often)) r.last = r.i;
+  // every road has a mood: some are plain, some are rich, long or friendly
+  r.moods = {}; const M = Object.entries(W.moods || {});
+  if (r.i > 0) for (const k of list) { let x = dice(r.seed + r.i * 977 + 13, Object.keys(W.places).indexOf(k)); for (const [id, m] of M) if ((x -= m.odds) < 0) { r.moods[k] = id; break; } }
+  return list;
+}
+export const moodOf = (g, k) => g.world.road.moods?.[k === g.s.road.at ? g.s.road.mood : g.s.road.moods?.[k]];
+export function place(g, k) { const p = g.world.road.places[k], m = moodOf(g, k); return { ...p, id: k, mood: m, work: m ? Object.fromEntries(Object.entries(p.work).map(([t, x]) => [t, x * (x > 1 ? m.good ?? 1 : 1) * (m.all ?? 1)])) : p.work }; }
+export const placeLen = (g, k) => g.world.road.places[k].len * (moodOf(g, k)?.len ?? 1) * (g.m.phaseLen[k] ?? 1) * (g.m.phaseLen.all ?? 1);
+export function steer(g, k) { if (g.s.road.next.includes(k)) g.s.road.pick = k; }
+function walk(g, dt) {
+  const r = g.s.road; r.t += dt; if (r.t < placeLen(g, r.at)) return;
+  const to = r.next.includes(r.pick) ? r.pick : r.next[0]; r.mood = r.moods?.[to]; r.at = to; r.t = 0; r.i++; r.pick = null; r.seen = { ...(r.seen || {}), [r.at]: 1 }; r.next = forks(g);
+  const p = g.world.road.places[r.at]; if (p.first && !g.s.shown['place.' + r.at]) { g.s.shown['place.' + r.at] = g.s.t; log(g, p.first, 'story'); }
+}
 export function phase(g) {
+  if (g.world.road) { const r = g.s.road, len = placeLen(g, r.at); return { ...place(g, r.at), frac: Math.min(1, r.t / len), left: Math.max(0, len - r.t), len }; }
   const c = g.world.clock;
   if (!c) return null;
   const lens = c.phases.map((p) => p.len * (g.m.phaseLen[p.id] ?? 1));
@@ -237,6 +262,7 @@ export function step(g, dt) {
     g.s.gauge.v = v + (gaugeTarget(g) - v) * Math.min(1, dt / (g.world.gauge.lag || 6));
   }
   g.s.t += dt;
+  if (g.world.road) walk(g, dt);
   if (g.r.ph && before && before !== g.r.ph.id) g.events.push({ type: 'phase', id: g.r.ph.id });
   reveal(g);
 }

@@ -13,3 +13,5 @@ A world is one data file in `public/js/worlds/`, listed in `index.js`. No code i
 - Effects (`do`, perks, twists share one language): `mul eat cost res cap grow phaseLen` (by thing or kind), `all ideas goal tap`, `syn`, `phase`, `start`, `gaugeWide`, `bothWays`, `give`
 - `goal`: `needs`, all delivered = finished. `pars`: minutes for ★★ and ★★★. `twists`: changed rules for replays. `packed`: what "Packed lunch" brings
 - `space`: `{base, per, use}`: shared room. Things with a `use` need free room to be bought or bred. `cap: {space: 2}` in an effect enlarges it
+- `road`: `{start, often, moods, places: {id: {name, icon, good, len, work, show, first}}}`: like `clock`, but the player picks the next place (`steer`). `often` is offered at least every third stop. Effects: `forks: 1` (one more option), `phaseLen: {all}`
+- Keepsakes: `perks.js`, `COMMON` for all worlds plus `OWN[world]`. A run stores the levels it started with in `s.perks`

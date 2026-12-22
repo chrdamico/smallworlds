@@ -46,6 +46,7 @@ function values(g, tg) {
 }
 function avgMul(g, k) { // over the whole day, not just now
   const ph = g.r.ph; if (!ph) return g.r.mul[k] ?? 1;
+  if (g.world.road) { const R = g.world.road.places, ks = Object.keys(R).filter((p) => E.meets(g, R[p].show)); return ks.reduce((s, p) => s + E.unitMul(g, k, { ...R[p], id: p }), 0) / ks.length; }
   const c = g.world.clock.phases; let s = 0, L = 0;
   for (const p of c) { const len = p.len * (g.m.phaseLen[p.id] ?? 1); s += E.unitMul(g, k, p) * len; L += len; }
   return s / L;
@@ -101,6 +102,20 @@ function crewPlan(g, st, tg) {
   for (const j of jobs) { const d = plan[j] - E.have(g, j); if (d > 0) E.assign(g, j, d); }
 }
 
+// which road? the one where what I have makes most of what I need
+function pickRoad(g, st, R) {
+  const r = g.s.road; if (r.pick || !r.next.length) return;
+  if (st.road === 'random' || (!st.plan && !st.road)) { r.pick = r.next[Math.floor(R() * r.next.length)]; return; }
+  // how much of what I still miss does a stop there bring?
+  const tg = targets(g).map((t) => [t, E.eta(g, t.cost)]).sort((a, b) => a[1] - b[1]).slice(0, 10).map((x) => x[0]); let best = null, bv = -1;
+  for (const p of r.next) {
+    const ph = E.place(g, p), len = E.placeLen(g, p), gain = {}; let v = 0;
+    for (const k of visible(g)) { const th = g.world.things[k], n = E.have(g, k); if (!n) continue; for (const res in th.make || {}) gain[res] = (gain[res] || 0) + n * E.outOf(g, k, res, E.unitMul(g, k, ph)) * len * (th.eat ? g.r.thr[k] ?? 1 : 1); }
+    for (const t of tg) for (const [res, c] of Object.entries(t.cost)) { const miss = c - E.have(g, res); if (miss > 0) v += (t.w * Math.min(1, (gain[res] || 0) / miss)) / Object.keys(t.cost).length; }
+    v /= len ** 0.5; if (!r.seen?.[p]) v *= 1.3; if (v > bv) { bv = v; best = p; }
+  }
+  E.steer(g, best);
+}
 function crewRandom(g, R) {
   const T = g.world.things, pool = Object.keys(T).find((k) => T[k].crewPool), jobs = visible(g).filter((k) => T[k].pool), pick = () => jobs[Math.floor(R() * jobs.length)];
   if (R() < 0.5) { const j = pick(); E.assign(g, j, -Math.ceil(E.have(g, j) / 2)); }
@@ -108,7 +123,7 @@ function crewRandom(g, R) {
 }
 
 export function play(world, styleName, { seed = 1, maxMin = 90, perks = [], twist = null, over = {}, trace = null } = {}) {
-  const st = { ...STYLES[styleName], ...over }, R = rng(seed), g = E.createGame(world, { perks, twist });
+  const st = { ...STYLES[styleName], ...over }, R = rng(seed), g = E.createGame(world, { perks, twist, seed });
   const log = { buys: [], reveals: [], ideas: [], options: [], bought: {}, starved: 0 };
   const dt = 0.25; let nextAct = 0, nextPlan = 0, tapAcc = 0, idle = 0, nextOpt = 5;
   while (!g.s.done && g.s.t < maxMin * 60) {
@@ -122,6 +137,7 @@ export function play(world, styleName, { seed = 1, maxMin = 90, perks = [], twis
     }
     for (const k in world.things) if (world.things[k].grow) { const full = E.have(g, k) / E.capOf(g, k); g.s.hold[k] = full > st.hold * 1.3 + 0.1 ? 0.1 : g.s.up.marks ? Math.max(st.hold, 0.25) : st.hold; }
     if (t >= nextPlan) { nextPlan = t + (st.plan ? 4 : 15); if (Object.values(world.things).some((x) => x.crewPool)) st.plan ? crewPlan(g, st, targets(g)) : crewRandom(g, R); }
+    if (world.road && E.phase(g).left < 4) pickRoad(g, st, R);
     if (t >= nextOpt) { nextOpt = t + 5; const c = visible(g).filter((k) => world.things[k].buy && E.maxBuy(g, k) > 0).length + Object.keys(world.ideas).filter((i) => E.ideaState(g, i) === 'ready').length; log.options.push([t, c]); }
     if (t >= nextAct) { nextAct = t + st.act * (0.7 + 0.6 * R()); act(g, st, R, log); }
     if (trace && Math.floor(t / trace) !== Math.floor((t - dt) / trace)) console.log(`${(t / 60).toFixed(1)}m`, Object.keys(world.things).filter((k) => E.have(g, k) > 0).map((k) => `${k}:${E.fmt ? '' : ''}${short(E.have(g, k))}${Math.abs(g.r.net[k] || 0) > 0.01 ? '(' + short(g.r.net[k]) + ')' : ''}`).join(' '), world.gauge ? 'W' + (g.s.gauge.v ?? 1).toFixed(2) : '');

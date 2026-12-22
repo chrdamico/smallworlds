@@ -67,7 +67,27 @@ function shaft(c, w, h, g, now, top) {
   const nx = x0 + Math.min(1, v / max) * ww; c.fillStyle = '#fff'; c.beginPath(); c.moveTo(nx, y + 9); c.lineTo(nx - 5, y + 18); c.lineTo(nx + 5, y + 18); c.fill();
   c.font = '600 12px ui-rounded, system-ui, sans-serif'; c.fillText(v < lo ? 'Too cold' : v > hi ? 'Too hot' : 'Just right', x0 + ww / 2, top + 25); c.fillStyle = '#ddd'; c.fillText(`work ×${E.gaugeMul(g).toFixed(2)}`, x0 + ww / 2, top + 67 - 2);
 }
-const P = { sky, bowl, shaft };
+const LAND = { meadow: [[126, 190, 240], [98, 158, 84]], forest: [[96, 146, 150], [40, 92, 66]], market: [[226, 150, 120], [150, 104, 84]], hills: [[150, 160, 196], [112, 112, 124]], coast: [[140, 212, 228], [226, 206, 152]], bones: [[70, 56, 104], [148, 132, 126]] };
+let seenAt = null, was = null, since = 0;
+function road(c, w, h, g, now, top) {
+  const ph = E.phase(g); if (seenAt !== ph.id) { was = seenAt || ph.id; seenAt = ph.id; since = now; }
+  const t = Math.min(1, (now - since) / 1600), A = LAND[was], B = LAND[ph.id], skyC = mix(A[0], B[0], t), land = mix(A[1], B[1], t), go = now * 0.012;
+  const gr = c.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, rgb(mix(skyC, [20, 16, 40], 0.45))); gr.addColorStop(1, rgb(skyC)); c.fillStyle = gr; c.fillRect(0, 0, w, h);
+  const ridge = (sp, y, amp, col) => { c.fillStyle = rgb(col); c.beginPath(); c.moveTo(0, h); for (let x = 0; x <= w; x += 8) { const u = (x + go * sp) / 60; c.lineTo(x, y + Math.sin(u) * amp + Math.sin(u * 2.3) * amp * 0.4); } c.lineTo(w, h); c.fill(); };
+  ridge(0.5, h - 30, ph.id === 'hills' ? 17 : 6, mix(land, skyC, 0.55));
+  const prop = { meadow: '🌼', forest: '🌲', market: '⛺', hills: '🪨', coast: '🌴', bones: '🐚' }[ph.id]; c.textAlign = 'center'; c.globalAlpha = t;
+  for (let i = 0; i < 9; i++) { const span = w + 80, x = ((((hash(i + 3) * span - go * 1.6) % span) + span) % span) - 40; c.font = `${(ph.id === 'meadow' ? 10 : 18) + hash(i) * 10}px system-ui`; c.fillText(prop, x, h - 13 + hash(i + 7) * 3); }
+  c.globalAlpha = 1; ridge(2, h - 11, 1.5, land);
+  // the tortoise and its town
+  const x = w * 0.46, bob = Math.sin(now / 420) * 1.6, y = h - 14 + bob, n = E.have(g, 'plate'), R = 27 + Math.min(13, 4 * Math.log10(1 + n)), H = R * 0.62;
+  c.fillStyle = '#8fae6d'; for (let i = 0; i < 4; i++) { const s = Math.sin(now / 420 + i * 1.6); c.beginPath(); c.roundRect(x - R * 0.8 + i * R * 0.48 + s * 3, y - 6, 8, 14 - bob - Math.max(0, s) * 2, 3); c.fill(); }
+  c.beginPath(); c.ellipse(x + R + 8, y - 9 + Math.sin(now / 840) * 1.5, 9, 6.5, -0.2, 0, 7); c.fill(); c.fillRect(x + R - 8, y - 11, 14, 8); c.fillStyle = '#1b1426'; c.beginPath(); c.arc(x + R + 12, y - 11, 1.4, 0, 7); c.fill();
+  const homes = crowd(E.space(g).used * 0.35, 26); for (let i = 0; i < homes; i++) { const u = homes < 2 ? 0 : ((i * 0.618) % 1) * 1.6 - 0.8, hx = x + u * R, base = y - 4 - H * Math.sqrt(1 - u * u) + 3, s = 5 + hash(i) * 4, hh = 5 + hash(i + 5) * 8; c.fillStyle = ['#f3d9b1', '#e8b4a0', '#cfe0e8', '#f6efc8'][i % 4]; c.fillRect(hx - s / 2, base - hh, s, hh + 3); c.fillStyle = ['#b5473c', '#7a4a86', '#3f6d8c'][i % 3]; c.beginPath(); c.moveTo(hx - s / 2 - 1.5, base - hh); c.lineTo(hx, base - hh - 5); c.lineTo(hx + s / 2 + 1.5, base - hh); c.fill(); }
+  c.fillStyle = '#6b5134'; c.beginPath(); c.ellipse(x, y - 4, R, H, 0, Math.PI, 0); c.fill(); c.strokeStyle = '#8d6f49'; c.lineWidth = 1.5; for (let i = -1; i <= 1; i++) { c.beginPath(); c.arc(x + i * R * 0.5, y - 5, R * 0.24, Math.PI, 0); c.stroke(); }
+  c.fillStyle = '#0005'; c.fillRect(0, h - 3, w, 3); c.fillStyle = '#ffc46b'; c.fillRect(0, h - 3, w * ph.frac, 3);
+  label(c, w, top, `${ph.name}${ph.mood ? ` ${ph.mood.icon} ${ph.mood.name}` : ''} · ${Math.ceil(ph.left)}s`);
+}
+const P = { sky, bowl, shaft, road };
 export function paint(cv, g, now, top) {
   const w = cv.clientWidth, h = cv.clientHeight, d = Math.min(3, devicePixelRatio || 1);
   if (cv.width !== Math.round(w * d) || cv.height !== Math.round(h * d)) { cv.width = Math.round(w * d); cv.height = Math.round(h * d); }

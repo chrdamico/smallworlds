@@ -1,5 +1,10 @@
 # Journal (newest first)
 
+## 22 Dec 2026: The Walking Town, keepsakes per world, the map
+First feedback: feels great, wants prestige per world, more rules like day/night, a picture for worlds that get big.
+New world `tortoise` (engine: `road`, places + moods, the player picks the next stop). Keepsakes and sparks are per world, two special ones each; v1 saves are converted (`store.js`), bought keepsakes refunded, runs in progress keep theirs.
+Map tab (`map.js`) in every world: who makes and uses what, live, tap to follow, names what is slowed down.
+
 ## 22 Dec 2026: perches
 Rooftops: every bird needs a perch, roofs cost twigs, birds can be sent off, brooders can rest. Two new ideas (ledges, church tower). Rats and machines need no perch.
 Tests caught two dead ends (a mixed flock never saw a roof; the top packed lunch overfilled it), both now have their own test.

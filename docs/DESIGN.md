@@ -19,7 +19,10 @@ Linear prices (buying in bulk stays fun), promotions that use up a helper, breed
 - Under the Hill: random play sometimes needs over 90 minutes.
 - Mother Dough: flour is never scarce after two minutes, so it is not a decision.
 - Under the Hill: one of each building is often enough for the bots.
+- The Walking Town: bot runs vary a lot (planner 23-25 min, but one expert run took 40), and stretches of up to ~5 min bring nothing new near the end.
 - Bots measure pacing, not fun. Fun needs Christian's feedback.
 
 ## Learned
 - A shared limit (perches) makes choices matter: random play in Rooftops went from ~20% to ~60% slower than planning, same length for planners. `node tools/sweep.mjs` compares variants of a world in seconds.
+- A choice of place only matters if places differ sharply and the options carry a visible, uneven bonus. With mild differences, picking roads at random was as good as planning; now it costs a planner ~20%.
+- Christian (22 Dec): 'feels great', loves day/night ('makes it feel fresh'): every world needs a rule of that kind. Prestige belongs to one world.
