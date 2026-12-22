@@ -1,0 +1,11 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+const mem = new Map(); globalThis.localStorage = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, String(v)) };
+const S = await import('../public/js/store.js');
+const run = (at, t) => ({ a: { crumb: 1 }, t, at });
+test('a save from the first version still loads', () => { mem.clear(); mem.set('smallworlds.v1', JSON.stringify({ sparks: 9, earned: 11, perks: { bones: 1 }, worlds: { rooftops: { best: 900, stars: 3, n: 1, twists: {} } }, runs: { dough: { a: { flour: 3 }, t: 50 } }, amt: 10 })); const d = S.load(); assert.equal(d.sparks, 9); assert.equal(d.amt, 10); assert.equal(d.worlds.rooftops.best, 900); assert.equal(d.runs.dough.t, 50); });
+test('an old window cannot undo progress', () => { mem.clear(); const old = S.load(), now = S.load(); now.earned = 8; now.worlds.dough = { n: 1, stars: 2, best: 1000, twists: { picky: 1 } }; now.perks.hands = 1; S.write(now); S.write(old); const d = S.load(); assert.equal(d.earned, 8); assert.equal(d.sparks, 6); assert.equal(d.worlds.dough.best, 1000); assert.equal(d.perks.hands, 1); });
+test('a damaged main copy falls back to the second one', () => { mem.clear(); const d = S.load(); d.earned = 5; S.write(d); mem.set('smallworlds.v1', '{broken'); assert.equal(S.load().earned, 5); });
+test('a finished world does not come back as unfinished', () => { mem.clear(); const a = S.load(); a.runs.dough = run(100, 60); S.write(a, 'dough'); const old = S.load(); delete a.runs.dough; a.ended.dough = 200; S.write(a); assert.equal(S.load().runs.dough, undefined); S.write(old); assert.equal(S.load().runs.dough, undefined); });
+test('starting a world over keeps the new run', () => { mem.clear(); const a = S.load(); a.runs.dough = run(100, 600); S.write(a, 'dough'); a.runs.dough = run(300, 2); S.write(a, 'dough'); assert.equal(S.load().runs.dough.t, 2); });
+test('backup codes carry everything and only add', () => { mem.clear(); const a = S.load(); a.earned = 14; a.perks.bones = 2; a.runs.underhill = run(50, 99); const code = S.toCode(a), b = S.normal({ earned: 6, perks: { hands: 1 } }); S.merge(b, S.fromCode(code)); assert.equal(b.earned, 14); assert.deepEqual(b.perks, { hands: 1, bones: 2 }); assert.equal(b.sparks, 14 - S.spent(b.perks)); assert.equal(b.runs.underhill.t, 99); assert.throws(() => S.fromCode('hello')); });

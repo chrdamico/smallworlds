@@ -11,7 +11,7 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - run: npm test
-      - run: echo "export const VERSION = '$(git log -1 --format=%cd --date=format:'%d %b %H:%M') · ${GITHUB_SHA::7}';" > public/js/version.js
+      - run: node tools/stamp.mjs "${GITHUB_SHA::7}" "$(TZ=Europe/Berlin git log -1 --format=%cd --date=format-local:'%d %b %H:%M') · ${GITHUB_SHA::7}"
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with: { path: public }

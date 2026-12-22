@@ -4,8 +4,10 @@ import { PERKS, perkEffects } from './perks.js';
 import { num, signed, time } from './fmt.js';
 import { paint, bowls, bowlRect } from './strips.js';
 import { VERSION } from './version.js';
+import * as S from './store.js';
+import * as P from './pwa.js';
 
-const REPO = 'chrdamico/smallworlds', KEY = 'smallworlds.v1';
+const REPO = 'chrdamico/smallworlds';
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 function el(html) { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstChild; }
@@ -13,11 +15,9 @@ const setT = (n, v) => { if (n && n.textContent !== v) n.textContent = v; };
 const setH = (n, v) => { if (n && n._h !== v) { n._h = v; n.innerHTML = v; } };
 
 // ---- what is kept ----------------------------------------------------------
-let meta;
-try { meta = JSON.parse(localStorage.getItem(KEY)); } catch { /* first visit */ }
-meta = { sparks: 0, earned: 0, perks: {}, worlds: {}, runs: {}, amt: 1, ...(meta || {}) };
+const meta = S.load();
 let g = null, tab = 'crew', refs = {}, sig = '', newSeen = {};
-function save() { if (g) meta.runs[g.world.id] = g.s; try { localStorage.setItem(KEY, JSON.stringify(meta)); } catch { /* private mode */ } }
+function save() { const on = g && !g.ended ? g.world.id : null; if (on) { g.s.at = Date.now(); meta.runs[on] = g.s; } S.write(meta, on); }
 
 const app = $('#app'), sheet = $('#sheet');
 function theme(w) { const c = w?.colors || { bg: '#171a2b', card: '#232842', ink: '#f3efe6', dim: '#a3a8c4', accent: '#ffb35c', good: '#8fe0a8', bad: '#ff8f7d' }; for (const [k, v] of Object.entries(c)) document.documentElement.style.setProperty('--' + k, v); $('meta[name=theme-color]').content = c.bg; }
@@ -33,7 +33,8 @@ function hub() {
   const perksOpen = meta.earned > 0;
   const n = el(`<div class="hub"><h1>Small Worlds</h1><p>Each one is a small game with its own rules. You cannot lose. Time stops when you leave.</p><div id="ws"></div>
     ${perksOpen ? `<h2>Keepsakes</h2><p class="dim" style="margin:0 0 10px">You have <b style="color:var(--accent)">✦ ${meta.sparks}</b>. They work in every world, from the next start.</p><div id="ps"></div>` : ''}
-    <button class="wide" id="fb">Send feedback</button><p class="dim" style="text-align:center;margin-top:14px;font-size:12.5px">${esc(VERSION)}</p></div>`);
+    <div id="app-row"></div><button class="wide" id="fb">Send feedback</button><button class="wide" id="set">App, updates and backup</button><p class="dim" style="text-align:center;margin-top:14px;font-size:12.5px">${esc(VERSION)}</p></div>`);
+  $('#set', n).onclick = appSheet;
   for (const w of WORLDS) {
     const run = meta.runs[w.id], st = starsOf(w.id), rec = meta.worlds[w.id];
     const status = run && !run.done ? `Continue · ${time(run.t)} in` : st ? `${'★'.repeat(st)}${'☆'.repeat(3 - st)} best ${time(rec.best)}` : `About ${w.minutes} minutes`;
@@ -45,7 +46,7 @@ function hub() {
     const row = el(`<div class="card perk"><div class="info"><span class="nm">${p.icon} ${esc(p.name)}<b>${p.max > 1 ? l + '/' + p.max : l ? '✓' : ''}</b></span><span class="fx">${esc(p.desc)}</span></div><button class="buy ${can ? '' : 'no'}">${full ? 'Done' : '✦ ' + c}</button></div>`);
     $('.buy', row).onclick = () => { if (!can) return; meta.sparks -= c; meta.perks[k] = l + 1; const y = n.scrollTop; hub(); $('.hub').scrollTop = y; }; $('#ps', n).append(row);
   }
-  $('#fb', n).onclick = feedback; app.replaceChildren(n);
+  $('#fb', n).onclick = feedback; app.replaceChildren(n); appRow();
 }
 function again(w) {
   const rec = meta.worlds[w.id] || {}, n = el(`<div><h3>${w.emoji} ${esc(w.name)}</h3><p class="dim">Your best is ${time(rec.best)}. ★★ under ${w.pars[0]} minutes, ★★★ under ${w.pars[1]}.</p><button class="wide main">Play again</button><p style="margin-top:16px">Or with a twist, for ✦ 4 the first time:</p></div>`);
@@ -59,7 +60,7 @@ function start(id, resume, twist) {
   closeSheet(); const w = byId[id];
   g = E.createGame(w, { perks: perkEffects(meta.perks, w), save: resume ? meta.runs[id] : null, twist });
   theme(w); tab = 'crew'; sig = ''; newSeen = {}; if (resume) for (const k in g.s.shown) newSeen[k] = 1;
-  app.replaceChildren(el(`<div class="top"><canvas></canvas><button class="corner l" aria-label="Back to all worlds">‹</button><button class="corner r" aria-label="Menu">⋯</button></div>`),
+  app.replaceChildren(el(`<div class="top ${P.updateReady() ? 'fresh' : ''}"><canvas></canvas><button class="corner l" aria-label="Back to all worlds">‹</button><button class="corner r" aria-label="Menu">⋯</button></div>`),
     el('<button class="ticker" aria-label="Open the story so far"><span></span></button>'), el('<div class="stock"></div>'), el('<div class="list"></div>'),
     el('<div class="foot"><div class="amt"></div><div class="tabs"></div></div>'));
   $('.corner.l').onclick = hub; $('.corner.r').onclick = menu; $('.ticker').onclick = story;
@@ -190,8 +191,8 @@ function about(k) {
 }
 function story() { openSheet(el(`<div><h3>So far</h3>${g.s.log.slice().reverse().map((l) => `<p><span class="dim num" style="font-size:12px">${time(l.t) || '0s'}</span> ${esc(l.text)}</p>`).join('')}</div>`)); }
 function menu() {
-  const w = g.world, tw = w.twists?.[g.s.twist], n = el(`<div><h3>${w.emoji} ${esc(w.name)}</h3><p class="dim num">${time(g.s.t)} so far${tw ? ` · ${esc(tw.name)}: ${esc(tw.desc)}` : ''}<br>★★ under ${w.pars[0]} minutes, ★★★ under ${w.pars[1]}</p><button class="wide main" id="a">Send feedback</button><button class="wide" id="b">All worlds</button><button class="wide" id="c">Start this world over</button></div>`);
-  $('#a', n).onclick = feedback; $('#b', n).onclick = hub; let sure = false; $('#c', n).onclick = (e) => { if (!sure) { sure = true; e.target.textContent = 'Tap again to start over'; return; } start(w.id, false, g.s.twist); }; openSheet(n);
+  const w = g.world, tw = w.twists?.[g.s.twist], n = el(`<div><h3>${w.emoji} ${esc(w.name)}</h3><p class="dim num">${time(g.s.t)} so far${tw ? ` · ${esc(tw.name)}: ${esc(tw.desc)}` : ''}<br>★★ under ${w.pars[0]} minutes, ★★★ under ${w.pars[1]}</p>${P.updateReady() ? '<button class="wide main" id="u">Update to the new version</button><p class="dim" style="font-size:13px">Takes a second. You come back right here.</p>' : ''}<button class="wide ${P.updateReady() ? '' : 'main'}" id="a">Send feedback</button><button class="wide" id="b">All worlds</button><button class="wide" id="c">Start this world over</button></div>`);
+  if ($('#u', n)) $('#u', n).onclick = update; $('#a', n).onclick = feedback; $('#b', n).onclick = hub; let sure = false; $('#c', n).onclick = (e) => { if (!sure) { sure = true; e.target.textContent = 'Tap again to start over'; return; } start(w.id, false, g.s.twist); }; openSheet(n);
 }
 function facts() {
   if (!g) return `Shelf · ${VERSION} · perks ${JSON.stringify(meta.perks)} · best ${JSON.stringify(Object.fromEntries(Object.entries(meta.worlds).map(([k, v]) => [k, Math.round(v.best)])))}`;
@@ -212,10 +213,35 @@ function finish() {
   rec.n++; const st = 1 + (t <= w.pars[0] * 60) + (t <= w.pars[1] * 60);
   if (tw && !rec.twists[tw]) { rec.twists[tw] = 1; give(4, w.twists[tw].name); }
   if (!tw) { for (let i = Math.max(2, rec.stars + 1); i <= st; i++) give(3, `Under ${w.pars[i - 2]} minutes`); rec.stars = Math.max(rec.stars, st); } const old = rec.best; if (!tw) rec.best = Math.min(rec.best || Infinity, t); else rec.best ||= t;
-  meta.sparks += gain; meta.earned += gain; delete meta.runs[w.id]; const f = g; save(); delete meta.runs[w.id]; localStorage.setItem(KEY, JSON.stringify(meta));
+  meta.sparks += gain; meta.earned += gain; delete meta.runs[w.id]; meta.ended[w.id] = Date.now(); g.ended = true; const f = g; save();
   const n = el(`<div style="text-align:center"><div style="font-size:64px">${w.emoji}</div><h3>${esc(w.goal.name)}</h3><p>${esc(w.goal.end)}</p><p class="num" style="font-size:22px;color:var(--accent)">${'★'.repeat(st)}${'☆'.repeat(3 - st)}</p><p class="num">${time(t)}${old ? ` · best before: ${time(old)}` : ''}</p><table class="num" style="text-align:left">${why.join('')}</table><button class="wide main">Back to the worlds</button><button class="wide" id="f">Send feedback</button></div>`);
   $('.main', n).onclick = () => { sheet._stay = false; g = null; hub(); }; $('#f', n).onclick = () => { g = f; sheet._stay = false; feedback(); const b = el('<button class="wide">Back to the worlds</button>'); b.onclick = () => { g = null; hub(); }; sheet.firstChild.firstChild.append(b); };
-  openSheet(n); sheet._stay = true; g.ended = true;
+  openSheet(n); sheet._stay = true;
+}
+
+// ---- the app itself: install, update, backup ------------------------------------
+function appRow() { // on the shelf: only what needs doing
+  const r = $('#app-row'); if (!r) return; r.replaceChildren();
+  if (P.updateReady()) { const b = el('<button class="wide main">Update to the new version</button>'); b.onclick = update; r.append(b); }
+  else if (!P.standalone()) { const b = el('<button class="wide main">Install on this device</button>'); b.onclick = install; r.append(b); }
+}
+function update() { save(); if (!P.applyUpdate()) toast('Nothing to update'); }
+async function install() {
+  if (P.canPrompt()) { if (await P.promptInstall()) toast('Installed'); return; }
+  const have = meta.earned || Object.keys(meta.runs).length;
+  openSheet(el(`<div><h3>Install</h3>${P.isIOS() ? '<p>1. Tap the share button of the browser.</p><p>2. Choose <b>Add to Home Screen</b>.</p>' : '<p>Open the browser menu and choose <b>Install app</b> or <b>Add to Home screen</b>.</p>'}<p class="dim">It then opens full screen and works without a connection.</p>${have ? '<p class="dim">If the installed app starts empty, copy a backup code here first (App, updates and backup) and restore it there.</p>' : ''}</div>`));
+}
+function appSheet() {
+  const n = el(`<div><h3>App</h3><p class="dim">Version ${esc(VERSION)}<br><span id="off"></span></p><button class="wide" id="chk">Check for updates</button>${P.standalone() ? '' : '<button class="wide" id="ins">Install on this device</button>'}
+    <h3 style="margin-top:22px">Backup</h3><p class="dim">Progress is saved on this device by itself. A backup code moves it to another phone, browser or the installed app.</p><button class="wide" id="exp">Make a backup code</button><button class="wide" id="imp">Restore from a code</button><div id="area"></div></div>`), c = $('#chk', n), area = $('#area', n);
+  const ready = () => { c.textContent = 'Update to the new version'; c.classList.add('main'); c.onclick = update; };
+  P.offlineReady().then((ok) => { $('#off', n).textContent = ok ? 'Ready to play offline.' : 'Not ready for offline play yet.'; });
+  c.onclick = async () => { c.textContent = 'Checking…'; const r = await P.check(); if (r === 'ready') return ready(); c.textContent = { latest: 'You have the latest version', offline: 'Could not check. Are you online?', unavailable: 'Updates are not available in this browser' }[r]; };
+  if (P.updateReady()) ready(); if ($('#ins', n)) $('#ins', n).onclick = install;
+  $('#exp', n).onclick = () => { save(); const code = S.toCode(meta), a = el(`<div><textarea readonly style="margin-top:10px">${code}</textarea><button class="wide main" id="cp">Copy the code</button></div>`), ta = $('textarea', a); area.replaceChildren(a); ta.onclick = () => ta.select();
+    $('#cp', a).onclick = async () => { try { await navigator.clipboard.writeText(code); toast('Backup code copied'); } catch { ta.select(); toast('Select the code and copy it'); } }; if (navigator.share) { const b = el('<button class="wide">Share the code</button>'); b.onclick = () => navigator.share({ text: code }).catch(() => {}); a.append(b); } a.scrollIntoView(); };
+  $('#imp', n).onclick = () => { const a = el('<div><textarea style="margin-top:10px" placeholder="SW1:…"></textarea><p class="dim" style="font-size:13px">Only adds. For a world in progress, the one you played last is kept.</p><button class="wide main" id="ok">Restore</button></div>'); area.replaceChildren(a); $('#ok', a).onclick = () => { try { S.merge(meta, S.fromCode($('textarea', a).value)); save(); hub(); toast('Progress restored'); } catch { toast('That code does not look right'); } }; a.scrollIntoView(); };
+  openSheet(n);
 }
 
 // ---- time -----------------------------------------------------------------------
@@ -229,8 +255,12 @@ function frame(now) {
   if (now - sv > 5000) { sv = now; save(); }
   if (g.s.done) finish();
 }
-document.addEventListener('visibilitychange', () => { if (document.hidden && !g?.ended) save(); prev = performance.now(); });
-addEventListener('pagehide', () => { if (!g?.ended) save(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) save(); prev = performance.now(); });
+addEventListener('pagehide', save);
 if (new URLSearchParams(location.search).has('dev')) window.__sw = { get g() { return g; }, E, start, refresh, hub, meta };
-hub(); requestAnimationFrame(frame);
-if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
+hub();
+const back = sessionStorage.getItem('sw.back'); sessionStorage.removeItem('sw.back');
+if (back && byId[back] && meta.runs[back]) { start(back, true); toast('Updated'); } else if (back) toast('Updated');
+requestAnimationFrame(frame);
+P.init((why) => { if (why === 'launch' && !g) return update(); appRow(); $('.top')?.classList.toggle('fresh', P.updateReady()); }, () => { save(); sessionStorage.setItem('sw.back', g && !g.ended ? g.world.id : '-'); });
+navigator.storage?.persist?.().catch(() => {}); // ask the browser not to clear the save
